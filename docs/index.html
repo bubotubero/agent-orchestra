@@ -544,11 +544,7 @@
 
         masterLPF = audioCtx.createBiquadFilter(); masterLPF.type = 'lowpass'; masterLPF.frequency.value = PACKS[selectedPack].warmthHz;
 
-        // Gentle mastering glue (15ms attack avoids transient pumping) + 2x-oversampled tanh soft-knee limiter
-        const comp = audioCtx.createDynamicsCompressor();
-        comp.threshold.value = -12; comp.knee.value = 24; comp.ratio.value = 2.0;
-        comp.attack.value = 0.015; comp.release.value = 0.35;
-
+        // 2x-oversampled tanh soft-knee limiter (zero compressor bus-pumping so holding never lowers other layers)
         const softLimiter = audioCtx.createWaveShaper();
         const curve = new Float32Array(4096);
         for (let i = 0; i < 4096; i++) {
@@ -560,8 +556,8 @@
 
         masterOut = audioCtx.createGain(); masterOut.gain.value = 0.88;
 
-        // Clean headroom staging so simultaneous chords + heartbeat + footprints never clip
-        hbBus.gain.value = 0.68; fgBus.gain.value = 0.65; mistBus.gain.value = 0.16;
+        // Clean independent headroom staging (no shared compressor pumping)
+        hbBus.gain.value = 0.65; fgBus.gain.value = 0.60; mistBus.gain.value = 0.16;
         const mDry = audioCtx.createGain(); mDry.gain.value = 0.14;
         const mWet = audioCtx.createGain(); mWet.gain.value = 0.86;
         mistBus.connect(mistLPF); mistLPF.connect(mistDuck);
@@ -570,7 +566,7 @@
 
         hbBus.connect(masterLPF); fgBus.connect(masterLPF);
         hallConv.connect(hallReturn); hallReturn.connect(masterLPF);
-        masterLPF.connect(comp); comp.connect(softLimiter); softLimiter.connect(masterOut);
+        masterLPF.connect(softLimiter); softLimiter.connect(masterOut);
         masterOut.connect(audioCtx.destination);
       }
       if (audioCtx.state === 'suspended') audioCtx.resume();
@@ -891,6 +887,12 @@
           playHoldingTint(activeHolding.kind, cycleIndex);
           pushScoreEvent(activeHolding.agentIdx, 'tint', '', 1);
           setReadout(`${laneLabel(activeHolding.agentIdx)} still waiting — 4th-beat harmonic tint (#${cycleIndex})`, 'Holding · 4th-beat tint');
+        } else if (visibleLanes() > 1 && activeHolding.beatsHeld === 3) {
+          // Other agents in the swarm keep hitting milestones while one agent waits
+          const otherIdx = (activeHolding.agentIdx + 1) % visibleLanes();
+          const pan = ((otherIdx / Math.max(1, visibleLanes() - 1)) * 0.9 - 0.45);
+          playFGSound(PACKS[selectedPack].fg, [261.63, 329.63, 392.00, 493.88], { gain: 0.48, staggerMs: 65, atkSec: 0.03, relSec: 2.1, pan, wet: 0.42 });
+          pushScoreEvent(otherIdx, 'milestone', 'subtask done', 1);
         }
         if (holdingBeatsLeft <= 0) {
           resolveHolding(false);
@@ -951,11 +953,13 @@
         if (!isPlaying) return;
         if (activePhase === 2 || activePhase === 3 || activeHolding) {
           const lanes = visibleLanes();
-          const idx = Math.floor(Math.random() * lanes);
+          let idx = Math.floor(Math.random() * lanes);
+          if (activeHolding && lanes > 1 && idx === activeHolding.agentIdx) {
+            idx = (idx + 1) % lanes; // blocked agent stays paused; other agents keep working
+          }
           const op = ROUTINE_OPS[Math.floor(Math.random() * ROUTINE_OPS.length)];
           const note = MIST_NOTES[Math.floor(Math.random() * MIST_NOTES.length)];
           const pan = lanes === 1 ? 0 : ((idx / Math.max(1, lanes - 1)) * 0.8 - 0.4);
-          // Keep routine ops at full normal volume even while another agent is holding
           playRoutineOp(idx, note, pan, 1.0);
           pushScoreEvent(idx, 'mist', op, 1);
           if (!activeHolding) {
