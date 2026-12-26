@@ -31,7 +31,7 @@ Before modifying files in any directory, read its local `AGENTS.md` and the link
 
 | Directory | Local Rules | Mandatory Reference Docs | Ownership |
 | :--- | :--- | :--- | :--- |
-| `decisions/` | [decisions/AGENTS.md](./decisions/AGENTS.md) | `ADR-001` .. `ADR-007` | **WHY:** Immutable reasoning records for every architectural choice. |
+| `decisions/` | [decisions/AGENTS.md](./decisions/AGENTS.md) | `ADR-001` .. `ADR-008` | **WHY:** Immutable reasoning records for every architectural choice. |
 | `spec/` | [spec/AGENTS.md](./spec/AGENTS.md) | `spec/01` .. `spec/06` | **WHAT:** Normative math, phase transitions, acoustic budgets & Code API contracts. |
 | `protocol/` | [protocol/AGENTS.md](./protocol/AGENTS.md) | `schemas/*.json`, `examples/*.jsonl` | **CONTRACT:** Single source of truth connecting `integrations/` to `engine/`. |
 | `engine/` | [engine/AGENTS.md](./engine/AGENTS.md) | `ADR-002`, `ADR-003`, `ADR-005`, `ADR-007`, `spec/02..04`, `spec/06` | **PURE SOUND:** Rust `core/`, `dsp/`, `daemon/` (`AudioBackend` trait), zero AI/IDE imports. |
