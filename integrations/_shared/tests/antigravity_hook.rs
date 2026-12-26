@@ -82,7 +82,7 @@ fn maps_all_antigravity_p0_hook_events_accurately() {
     assert_eq!(sig.salience, Salience::ForegroundKey);
     assert_eq!(sig.signal_type, SignalType::EscalateHuman);
 
-    // 5. ask_question -> Blocked
+    // 5. ask_question -> Blocked; PostToolUse(ask_question) -> AttentionResolved
     let sig = map_antigravity_event(
         "PreToolUse",
         &AntigravityHookInput {
@@ -94,6 +94,18 @@ fn maps_all_antigravity_p0_hook_events_accurately() {
     .unwrap();
     assert_eq!(sig.salience, Salience::ForegroundKey);
     assert_eq!(sig.signal_type, SignalType::Blocked);
+
+    let sig = map_antigravity_event(
+        "PostToolUse",
+        &AntigravityHookInput {
+            tool_name: Some("ask_question".into()),
+            ..Default::default()
+        },
+        &policy,
+    )
+    .unwrap();
+    assert_eq!(sig.salience, Salience::ForegroundKey);
+    assert_eq!(sig.signal_type, SignalType::AttentionResolved);
 
     // 6. Stop(NO_TOOL_CALL) with fullyIdle=true -> AgentCompleted + scope_idle
     let sig = map_antigravity_event(

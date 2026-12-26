@@ -21,6 +21,7 @@
         "agent_killed",
         "escalate_human",
         "blocked",
+        "attention_resolved",
         "budget_critical",
         "routine_mist"
       ]

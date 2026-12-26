@@ -341,3 +341,66 @@ fn bit_exact_determinism_across_all_soundpacks() {
         assert_eq!(run_a.events, run_b.events, "Bit-exact determinism for {pack_id}");
     }
 }
+
+#[test]
+fn holding_pedal_engages_on_blocked_and_resolves_cleanly_on_attention_resolved() {
+    let pack = load_soundpack("chamber-orchestra");
+    let mut engine = EngineCore::new(pack, Scope::Swarm).unwrap();
+    let mut backend = RecordingBackend::default();
+
+    engine.ingest(OrchestraSignal {
+        schema_version: "1.0".into(),
+        t_ms: 0,
+        scope: Scope::Swarm,
+        scope_id: "hold-test".into(),
+        source_id: "worker-1".into(),
+        salience: Salience::ForegroundKey,
+        signal_type: SignalType::Blocked,
+        count: 1,
+        pan_hint: -0.2,
+        scope_idle: false,
+        reason: Some("awaiting approval".into()),
+    });
+    engine.tick_into(0, &mut backend);
+    assert_eq!(engine.pulse.holding, orchestra_protocol::HoldingKind::Blocked);
+
+    // Emit AttentionResolved -> holding pedal must release and phase return to Flow
+    engine.ingest(OrchestraSignal {
+        schema_version: "1.0".into(),
+        t_ms: 1500,
+        scope: Scope::Swarm,
+        scope_id: "hold-test".into(),
+        source_id: "worker-1".into(),
+        salience: Salience::ForegroundKey,
+        signal_type: SignalType::AttentionResolved,
+        count: 1,
+        pan_hint: 0.0,
+        scope_idle: false,
+        reason: Some("approved".into()),
+    });
+    engine.tick_into(1600, &mut backend);
+
+    assert_eq!(engine.pulse.holding, orchestra_protocol::HoldingKind::None);
+    assert_eq!(engine.pulse.phase, LifecyclePhase::Flow);
+
+    let engaged = backend.events.iter().any(|(_, c)| {
+        matches!(
+            c,
+            RenderCommand::SetHoldingPedal {
+                kind: orchestra_protocol::HoldingKind::Blocked,
+                ..
+            }
+        )
+    });
+    let released = backend.events.iter().any(|(_, c)| {
+        matches!(
+            c,
+            RenderCommand::SetHoldingPedal {
+                kind: orchestra_protocol::HoldingKind::None,
+                ..
+            }
+        )
+    });
+    assert!(engaged && released, "expected SetHoldingPedal engage + release");
+}
+

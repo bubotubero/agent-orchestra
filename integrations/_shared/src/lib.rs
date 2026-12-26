@@ -200,8 +200,13 @@ pub fn map_antigravity_event(
             }
         }
         "PostToolUse" => {
-            // PostToolUse stays quiet in Distant Mist to prevent double-triggering
-            (Salience::DistantMist, SignalType::RoutineMist)
+            if tool == "ask_question" {
+                reason = Some("ask_question_answered".to_string());
+                (Salience::ForegroundKey, SignalType::AttentionResolved)
+            } else {
+                // Routine PostToolUse stays quiet in Distant Mist to prevent double-triggering
+                (Salience::DistantMist, SignalType::RoutineMist)
+            }
         }
         "Stop" => match stop_reason {
             "NO_TOOL_CALL" | "" => {
