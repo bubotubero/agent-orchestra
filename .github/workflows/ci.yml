@@ -1,0 +1,22 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - name: Run workspace tests
+        run: cargo test --workspace
+      - name: Run clippy with -D warnings
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Validate repository contracts & engine purity
+        run: python3 scripts/verify_repo.py
