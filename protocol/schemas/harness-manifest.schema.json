@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://bubotubero.github.io/agent-orchestra/schemas/harness-manifest.schema.json",
+  "title": "HarnessManifest",
+  "description": "Declarative harness registration & Bounded Musical Intent extension manifest (harness.toml).",
+  "type": "object",
+  "required": ["harness_id", "display_name", "surface_type", "default_scope", "custom_signals"],
+  "additionalProperties": false,
+  "properties": {
+    "harness_id": { "type": "string", "pattern": "^[a-z0-9-]+$" },
+    "display_name": { "type": "string", "minLength": 1 },
+    "surface_type": { "type": "string", "enum": ["cli_audio_only", "ide_side_panel", "desktop_app"] },
+    "default_scope": { "type": "string", "enum": ["single", "swarm", "multi_swarm"] },
+    "default_window_ms": { "type": "integer", "minimum": 150, "maximum": 3000 },
+    "custom_signals": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["salience", "base_phase", "mood", "contour", "timbre_hint", "priority_rank"],
+        "additionalProperties": false,
+        "properties": {
+          "salience": { "type": "string", "enum": ["foreground_key", "distant_mist"] },
+          "base_phase": { "type": "string", "enum": ["starting", "flow", "milestone", "blocked", "distress", "completed"] },
+          "mood": { "type": "string", "enum": ["luminous", "warm", "suspended", "gravity", "urgent"] },
+          "contour": { "type": "string", "enum": ["ascending", "resolving", "floating", "descending"] },
+          "timbre_hint": { "type": "string", "enum": ["solo_pluck", "warm_swell", "low_horn", "bell"] },
+          "weight_bias": { "type": "number", "minimum": 0.5, "maximum": 1.5, "default": 1.0 },
+          "priority_rank": { "type": "integer", "minimum": 1, "maximum": 5 },
+          "description": { "type": "string", "maxLength": 200 }
+        }
+      }
+    }
+  }
+}

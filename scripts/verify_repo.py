@@ -62,15 +62,25 @@ for pf in pack_files:
             errors.append(f"{pf.name}: voice.{vname}.attack_ms < 15ms")
 print(f"[OK] Validated {len(pack_files)} soundpack.toml manifests & comfort envelopes")
 
-# 4. Antigravity Plugin Root JSON Validation
+# 4. Antigravity Plugin Root JSON, Harness Manifest & All Schemas Validation
 for rel in [
+    "protocol/schemas/harness-manifest.schema.json",
+    "protocol/schemas/render-command.schema.json",
     "integrations/antigravity/plugin.json",
     "integrations/antigravity/hooks.json",
     "integrations/antigravity/mcp_config.json",
     "integrations/_shared/default-risk-policy.json",
 ]:
     json.loads((ROOT / rel).read_text())
-print("[OK] Validated Antigravity plugin.json, hooks.json, mcp_config.json & risk policy")
+
+harness_files = sorted((ROOT / "integrations").glob("*/harness.toml"))
+for hf in harness_files:
+    hd = tomllib.loads(hf.read_text())
+    for sig_name, sig in hd.get("custom_signals", {}).items():
+        wb = sig.get("weight_bias", 1.0)
+        if not (0.5 <= wb <= 1.5):
+            errors.append(f"{hf.name}: {sig_name}.weight_bias out of [0.5, 1.5] bounds ({wb})")
+print(f"[OK] Validated Antigravity JSONs, {len(harness_files)} harness.toml Bounded Intent manifests & all schemas")
 
 # 5. Engine Purity Check (engine/README & soundpacks must not import harness names)
 forbidden = ["PreToolUse", "view_file", "replace_file_content", "manage_subagents"]

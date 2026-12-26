@@ -1,0 +1,35 @@
+harness_id = "antigravity"
+display_name = "Google Antigravity (CLI, App & IDE)"
+surface_type = "desktop_app"
+default_scope = "swarm"
+default_window_ms = 1100
+
+[custom_signals."antigravity.swarm_wave_merged"]
+salience = "foreground_key"
+base_phase = "milestone"
+mood = "luminous"
+contour = "resolving"
+timbre_hint = "warm_swell"
+weight_bias = 1.2
+priority_rank = 4
+description = "Swarm verifier approved and merged a parallel worker wave."
+
+[custom_signals."antigravity.compaction_exhale"]
+salience = "foreground_key"
+base_phase = "flow"
+mood = "warm"
+contour = "descending"
+timbre_hint = "warm_swell"
+weight_bias = 0.85
+priority_rank = 5
+description = "Context window compacted/summarized cleanly (Fmaj9 -> Cmaj9 exhale)."
+
+[custom_signals."antigravity.memory_saved"]
+salience = "foreground_key"
+base_phase = "flow"
+mood = "luminous"
+contour = "ascending"
+timbre_hint = "bell"
+weight_bias = 0.75
+priority_rank = 5
+description = "Durable project rule or skill persisted to AGENTS.md / SKILL.md."

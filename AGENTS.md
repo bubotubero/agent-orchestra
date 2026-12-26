@@ -31,13 +31,13 @@ Before modifying files in any directory, read its local `AGENTS.md` and the link
 
 | Directory | Local Rules | Mandatory Reference Docs | Ownership |
 | :--- | :--- | :--- | :--- |
-| `decisions/` | [decisions/AGENTS.md](./decisions/AGENTS.md) | `ADR-001` .. `ADR-006` | **WHY:** Immutable reasoning records for every architectural choice. |
-| `spec/` | [spec/AGENTS.md](./spec/AGENTS.md) | `spec/01` .. `spec/05` | **WHAT:** Normative math, phase transitions, acoustic budgets & protocols. |
+| `decisions/` | [decisions/AGENTS.md](./decisions/AGENTS.md) | `ADR-001` .. `ADR-007` | **WHY:** Immutable reasoning records for every architectural choice. |
+| `spec/` | [spec/AGENTS.md](./spec/AGENTS.md) | `spec/01` .. `spec/06` | **WHAT:** Normative math, phase transitions, acoustic budgets & Code API contracts. |
 | `protocol/` | [protocol/AGENTS.md](./protocol/AGENTS.md) | `schemas/*.json`, `examples/*.jsonl` | **CONTRACT:** Single source of truth connecting `integrations/` to `engine/`. |
-| `engine/` | [engine/AGENTS.md](./engine/AGENTS.md) | `ADR-002`, `ADR-003`, `ADR-005`, `spec/02..04` | **PURE SOUND:** Rust `core/`, `dsp/`, `daemon/`, zero AI/IDE imports. |
+| `engine/` | [engine/AGENTS.md](./engine/AGENTS.md) | `ADR-002`, `ADR-003`, `ADR-005`, `ADR-007`, `spec/02..04`, `spec/06` | **PURE SOUND:** Rust `core/`, `dsp/`, `daemon/` (`AudioBackend` trait), zero AI/IDE imports. |
 | `engine/soundpacks/` | [engine/soundpacks/AGENTS.md](./engine/soundpacks/AGENTS.md) | `ADR-005`, `spec/04`, `soundpack-manifest.schema.json` | **INSTRUMENTARIUMS:** Swappable TOML profiles & single-sound capabilities. |
-| `integrations/` | [integrations/AGENTS.md](./integrations/AGENTS.md) | `ADR-004`, `ADR-006`, `spec/01`, `spec/05` | **HARNESS LOGIC:** Thin `<2ms` adapters translating native hooks → `protocol/`. |
-| `integrations/antigravity/` | [integrations/antigravity/AGENTS.md](./integrations/antigravity/AGENTS.md) | `spec/01`, `spec/05`, Antigravity `hooks.md` | **P0 PLUGIN:** Native root `hooks.json`, `plugin.json`, `mcp_config.json`. |
+| `integrations/` | [integrations/AGENTS.md](./integrations/AGENTS.md) | `ADR-004`, `ADR-006`, `ADR-007`, `spec/01`, `spec/05..06` | **HARNESS LOGIC & SDKs:** Thin `<2ms` adapters, `sdk/` clients & `harness.toml` extensions. |
+| `integrations/antigravity/` | [integrations/antigravity/AGENTS.md](./integrations/antigravity/AGENTS.md) | `spec/01`, `spec/05..06`, `harness.toml`, Antigravity `hooks.md` | **P0 PLUGIN:** Native root `hooks.json`, `plugin.json`, `mcp_config.json`, `harness.toml`. |
 | `docs/` | [docs/AGENTS.md](./docs/AGENTS.md) | All `decisions/` & `spec/` | **PAGES PORTAL:** Live GitHub Pages documentation + embedded Sandbox v4.1. |
 
 ---
