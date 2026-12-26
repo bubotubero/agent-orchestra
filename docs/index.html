@@ -531,28 +531,47 @@
         const mistLPF = audioCtx.createBiquadFilter(); mistLPF.type = 'lowpass'; mistLPF.frequency.value = 820;
 
         hallConv = audioCtx.createConvolver();
-        const rate = audioCtx.sampleRate, irLen = Math.floor(rate * 3.4), ir = audioCtx.createBuffer(2, irLen, rate), rng = createPRNG(0xC04CE77);
+        const rate = audioCtx.sampleRate, irLen = Math.floor(rate * 3.0), ir = audioCtx.createBuffer(2, irLen, rate), rng = createPRNG(0xC04CE77);
         for (let ch = 0; ch < 2; ch++) {
-          const d = ir.getChannelData(ch), lp = new Biquad('lowpass', 2250, 0.65, 0, rate), hp = new Biquad('highpass', 95, 0.6, 0, rate);
+          const d = ir.getChannelData(ch), lp = new Biquad('lowpass', 2100, 0.65, 0, rate), hp = new Biquad('highpass', 110, 0.6, 0, rate);
           for (let i = Math.floor(0.02 * rate); i < irLen; i++) {
-            d[i] = hp.process(lp.process(rng() * 2 - 1)) * Math.pow(1 - i / irLen, 2.65) * 0.44;
+            d[i] = hp.process(lp.process(rng() * 2 - 1)) * Math.pow(1 - i / irLen, 2.75) * 0.34;
           }
         }
         hallConv.buffer = ir;
+        const hallReturn = audioCtx.createGain();
+        hallReturn.gain.value = 0.56;
 
         masterLPF = audioCtx.createBiquadFilter(); masterLPF.type = 'lowpass'; masterLPF.frequency.value = PACKS[selectedPack].warmthHz;
-        const comp = audioCtx.createDynamicsCompressor(); comp.threshold.value = -16; comp.knee.value = 18; comp.ratio.value = 2.6;
-        masterOut = audioCtx.createGain(); masterOut.gain.value = 0.92;
 
-        hbBus.gain.value = 1.0; fgBus.gain.value = 1.0; mistBus.gain.value = 0.20;
+        // Gentle mastering glue (15ms attack avoids transient pumping) + 2x-oversampled tanh soft-knee limiter
+        const comp = audioCtx.createDynamicsCompressor();
+        comp.threshold.value = -12; comp.knee.value = 24; comp.ratio.value = 2.0;
+        comp.attack.value = 0.015; comp.release.value = 0.35;
+
+        const softLimiter = audioCtx.createWaveShaper();
+        const curve = new Float32Array(4096);
+        for (let i = 0; i < 4096; i++) {
+          const x = (i * 2) / 4095 - 1;
+          curve[i] = Math.tanh(x * 1.15) / Math.tanh(1.15);
+        }
+        softLimiter.curve = curve;
+        softLimiter.oversample = '2x';
+
+        masterOut = audioCtx.createGain(); masterOut.gain.value = 0.88;
+
+        // Clean headroom staging so simultaneous chords + heartbeat + footprints never clip
+        hbBus.gain.value = 0.68; fgBus.gain.value = 0.65; mistBus.gain.value = 0.16;
         const mDry = audioCtx.createGain(); mDry.gain.value = 0.14;
         const mWet = audioCtx.createGain(); mWet.gain.value = 0.86;
         mistBus.connect(mistLPF); mistLPF.connect(mistDuck);
         mistDuck.connect(mDry); mDry.connect(masterLPF);
         mistDuck.connect(mWet); mWet.connect(hallConv);
 
-        hbBus.connect(masterLPF); fgBus.connect(masterLPF); hallConv.connect(masterLPF);
-        masterLPF.connect(comp); comp.connect(masterOut); masterOut.connect(audioCtx.destination);
+        hbBus.connect(masterLPF); fgBus.connect(masterLPF);
+        hallConv.connect(hallReturn); hallReturn.connect(masterLPF);
+        masterLPF.connect(comp); comp.connect(softLimiter); softLimiter.connect(masterOut);
+        masterOut.connect(audioCtx.destination);
       }
       if (audioCtx.state === 'suspended') audioCtx.resume();
     }
@@ -572,10 +591,10 @@
     const PENTATONIC = [261.63, 293.66, 329.63, 392.00, 440.00, 523.25, 587.33];
     let lastTactilePerf = 0;
 
-    // Soundpack-matched tactile footprint (Chamber = felt/pizzicato, Harp = marimba/harp, Analog = Rhodes tine)
+    // Soundpack-matched tactile footprint (18ms+ anti-click attack, 130ms density cap)
     function playTactileFootprint(laneIdx, pan, volumeScale = 1.0) {
       const nowPerf = performance.now();
-      if (nowPerf - lastTactilePerf < 95) return; // density cap: stays musical at any agent count
+      if (nowPerf - lastTactilePerf < 130) return;
       lastTactilePerf = nowPerf;
       ensureAudio();
       const now = audioCtx.currentTime;
@@ -584,19 +603,19 @@
       const g = audioCtx.createGain(), og = audioCtx.createGain(), lp = audioCtx.createBiquadFilter(), p = audioCtx.createStereoPanner();
       p.pan.value = pan;
 
-      let dur = 0.18, atk = 0.012, peak = 0.14 * volumeScale, wetAmt = 0.25;
+      let dur = 0.20, atk = 0.018, peak = 0.11 * volumeScale, wetAmt = 0.26;
       if (selectedPack === 'chamber-orchestra') {
         osc.type = 'triangle'; over.type = 'sine';
         osc.frequency.value = f * 0.5; over.frequency.value = f;
-        og.gain.value = 0.35; lp.frequency.value = 1350; dur = 0.22; atk = 0.016; wetAmt = 0.34;
+        og.gain.value = 0.30; lp.frequency.value = 1250; dur = 0.24; atk = 0.020; wetAmt = 0.34;
       } else if (selectedPack === 'concert-harp-marimba') {
         osc.type = 'triangle'; over.type = 'sine';
         osc.frequency.value = f; over.frequency.value = f * 3.98;
-        og.gain.value = 0.16; lp.frequency.value = 2300; dur = 0.15; atk = 0.008; wetAmt = 0.25;
+        og.gain.value = 0.12; lp.frequency.value = 1950; dur = 0.17; atk = 0.018; wetAmt = 0.25;
       } else {
         osc.type = 'sine'; over.type = 'sine';
         osc.frequency.value = f; over.frequency.value = f * 2.0;
-        og.gain.value = 0.22; lp.frequency.value = 1550; dur = 0.26; atk = 0.014; wetAmt = 0.30;
+        og.gain.value = 0.18; lp.frequency.value = 1450; dur = 0.26; atk = 0.020; wetAmt = 0.30;
       }
       lp.type = 'lowpass';
 
@@ -611,7 +630,7 @@
       p.connect(dry); dry.connect(fgBus);
       p.connect(wet); wet.connect(hallConv);
       osc.start(now); over.start(now);
-      osc.stop(now + dur + 0.03); over.stop(now + dur + 0.03);
+      osc.stop(now + dur + 0.04); over.stop(now + dur + 0.04);
     }
 
     function playMistSound(freq, pan, volumeScale = 1.0) {
@@ -653,19 +672,21 @@
       });
     }
 
-    // Zero-drone holding clue: soft unresolved harmonic woven into every 4th Lub beat
-    function playHoldingTint(kind) {
+    // Zero-drone holding clue: soft unresolved harmonic woven into every 4th Lub beat,
+    // growing gently more prominent over successive cycles while other layers stay full volume.
+    function playHoldingTint(kind, cycleIndex = 1) {
       ensureAudio();
       const pack = PACKS[selectedPack];
       const isEsc = kind === 'escalation';
       const freqs = isEsc ? [130.81, 196.00, 311.13] : [196.00, 261.63, 392.00];
+      const lift = Math.min(1.45, 1.0 + Math.max(0, cycleIndex - 1) * 0.15);
       playFGSound(isEsc ? pack.gravity : pack.fg, freqs, {
-        gain: isEsc ? 0.22 : 0.17,
+        gain: (isEsc ? 0.24 : 0.19) * lift,
         staggerMs: 28,
         atkSec: 0.065,
         relSec: 0.95,
         pan: 0,
-        wet: 0.48
+        wet: 0.44
       });
     }
 
@@ -806,14 +827,13 @@
         setReadout(`${laneLabel(laneIdx)} · ${ev.label}`, 'Foreground · Cmaj9');
       } else if (ev.kind === 'blocked' || ev.kind === 'escalation') {
         const isEsc = ev.kind === 'escalation';
-        duckMist(true);
         activePhase = isEsc ? 5 : 4;
         phaseMultiplier = isEsc ? 1.35 : 0.75;
-        holdingBeatsLeft = 9; // lasts long enough to hear two 4th-beat tints unless resolved manually
+        holdingBeatsLeft = 9;
         if (isEsc) {
-          playFGSound(pack.gravity, [130.81, 146.83, 155.56, 196.00], { gain: 0.60, staggerMs: 42, atkSec: 0.22, relSec: 2.5, pan, wet: 0.36 });
+          playFGSound(pack.gravity, [130.81, 146.83, 155.56, 196.00], { gain: 0.56, staggerMs: 42, atkSec: 0.22, relSec: 2.5, pan, wet: 0.36 });
         } else {
-          playFGSound(pack.fg, [196.00, 261.63, 293.66, 392.00], { gain: 0.52, staggerMs: 75, pan, wet: 0.46 });
+          playFGSound(pack.fg, [196.00, 261.63, 293.66, 392.00], { gain: 0.48, staggerMs: 75, pan, wet: 0.44 });
         }
         const ribbon = { agentIdx: laneIdx, kind: ev.kind, startPerf: performance.now(), endPerf: null };
         holdingRibbons.push(ribbon);
@@ -854,7 +874,7 @@
       if (!isPlaying) return;
       const effMs = updateMeta();
       const dubGap = Math.max(0.185, Math.min(0.31, (effMs / 1000) * 0.24));
-      const hbInt = activePhase === 5 ? 1.02 : (activePhase === 4 ? 0.66 : 0.78);
+      const hbInt = activePhase === 5 ? 0.92 : 0.78;
       fireHeartbeatSound(hbInt, dubGap);
       pushScoreEvent(-1, 'heartbeat', '', 1);
       beatCountInCycle++;
@@ -867,9 +887,10 @@
         activeHolding.beatsHeld++;
         holdingBeatsLeft--;
         if (activeHolding.beatsHeld % 4 === 0) {
-          playHoldingTint(activeHolding.kind);
+          const cycleIndex = activeHolding.beatsHeld / 4;
+          playHoldingTint(activeHolding.kind, cycleIndex);
           pushScoreEvent(activeHolding.agentIdx, 'tint', '', 1);
-          setReadout(`${laneLabel(activeHolding.agentIdx)} still waiting — 4th-beat harmonic tint`, 'Holding · 4th-beat tint');
+          setReadout(`${laneLabel(activeHolding.agentIdx)} still waiting — 4th-beat harmonic tint (#${cycleIndex})`, 'Holding · 4th-beat tint');
         }
         if (holdingBeatsLeft <= 0) {
           resolveHolding(false);
@@ -925,7 +946,7 @@
 
     function scheduleRoutineMist() {
       if (!isPlaying) return;
-      const delay = Math.max(160, Math.round(1150 / Math.log2(2 + agentCount))) + Math.random() * 340;
+      const delay = Math.max(180, Math.round(1150 / Math.log2(2 + agentCount))) + Math.random() * 340;
       simTimer = setTimeout(() => {
         if (!isPlaying) return;
         if (activePhase === 2 || activePhase === 3 || activeHolding) {
@@ -934,7 +955,8 @@
           const op = ROUTINE_OPS[Math.floor(Math.random() * ROUTINE_OPS.length)];
           const note = MIST_NOTES[Math.floor(Math.random() * MIST_NOTES.length)];
           const pan = lanes === 1 ? 0 : ((idx / Math.max(1, lanes - 1)) * 0.8 - 0.4);
-          playRoutineOp(idx, note, pan, activeHolding ? 0.45 : 1.0);
+          // Keep routine ops at full normal volume even while another agent is holding
+          playRoutineOp(idx, note, pan, 1.0);
           pushScoreEvent(idx, 'mist', op, 1);
           if (!activeHolding) {
             setReadout(`${laneLabel(idx)} · ${op}`, `${routineTexture} · ${selectedPack.split('-')[0]}`);

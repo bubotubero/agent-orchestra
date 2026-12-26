@@ -233,7 +233,9 @@ impl EngineCore {
             }
             if emit_holding_tint {
                 let root = self.effective_root_midi(&self.active_scope_id);
-                let (freqs, gain_db, lpf_hz) = match self.pulse.holding {
+                let cycle_lift_db =
+                    ((self.pulse.holding_beats / 4).saturating_sub(1) as f32 * 1.2).min(3.5);
+                let (freqs, base_db, lpf_hz) = match self.pulse.holding {
                     HoldingKind::Escalation => {
                         (transpose_hz(&[130.81, 196.00, 311.13], root), -21.0, 920.0)
                     }
@@ -242,7 +244,7 @@ impl EngineCore {
                 cmds.push(RenderCommand::PlayHoldingTint {
                     kind: self.pulse.holding,
                     freqs_hz: freqs,
-                    gain_db,
+                    gain_db: (base_db + cycle_lift_db).min(-18.0),
                     lpf_hz,
                 });
             }
