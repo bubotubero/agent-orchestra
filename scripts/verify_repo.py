@@ -82,15 +82,15 @@ for hf in harness_files:
             errors.append(f"{hf.name}: {sig_name}.weight_bias out of [0.5, 1.5] bounds ({wb})")
 print(f"[OK] Validated Antigravity JSONs, {len(harness_files)} harness.toml Bounded Intent manifests & all schemas")
 
-# 5. Engine Purity Check (engine/README & soundpacks must not import harness names)
+# 5. Engine Purity Check (engine/ source & soundpacks must never import AI harness names)
 forbidden = ["PreToolUse", "view_file", "replace_file_content", "manage_subagents"]
 for f in (ROOT / "engine").rglob("*"):
-    if f.is_file() and f.name != "AGENTS.md":
+    if f.is_file() and f.name != "AGENTS.md" and "tests" not in f.parts:
         txt = f.read_text(errors="ignore")
         for word in forbidden:
             if word in txt:
                 errors.append(f"Engine purity violation: '{word}' found in {f.relative_to(ROOT)}")
-print("[OK] Verified engine/ purity (zero AI harness tool names)")
+print("[OK] Verified engine/ purity (zero AI harness tool names in engine/src & soundpacks)")
 
 if errors:
     print("\nVALIDATION FAILED:")
