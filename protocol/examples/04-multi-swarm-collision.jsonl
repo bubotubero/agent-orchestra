@@ -1,0 +1,4 @@
+{"schema_version":"1.0","t_ms":0,"scope":"multi_swarm","scope_id":"proj-monorepo","source_id":"swarm-a","salience":"foreground_key","signal_type":"startup","count":4,"pan_hint":-0.4,"reason":"Swarm A started"}
+{"schema_version":"1.0","t_ms":1100,"scope":"multi_swarm","scope_id":"proj-monorepo","source_id":"swarm-b","salience":"distant_mist","signal_type":"routine_mist","pan_hint":0.4,"reason":"Swarm B routine reads"}
+{"schema_version":"1.0","t_ms":2400,"scope":"multi_swarm","scope_id":"proj-monorepo","source_id":"swarm-a","salience":"foreground_key","signal_type":"agent_completed","count":4,"pan_hint":-0.4,"reason":"Swarm A milestone done"}
+{"schema_version":"1.0","t_ms":2550,"scope":"multi_swarm","scope_id":"proj-monorepo","source_id":"swarm-c","salience":"foreground_key","signal_type":"agent_killed","count":5,"pan_hint":0.5,"reason":"Competing collision in same W: Killed owns Lub, Completed staggers +1 beat"}

@@ -1,0 +1,5 @@
+{"schema_version":"1.0","t_ms":0,"scope":"single","scope_id":"proj-alpha","source_id":"agy-main","salience":"foreground_key","signal_type":"startup","reason":"SessionStart"}
+{"schema_version":"1.0","t_ms":1600,"scope":"single","scope_id":"proj-alpha","source_id":"agy-main","salience":"distant_mist","signal_type":"routine_mist","reason":"view_file src/lib.rs"}
+{"schema_version":"1.0","t_ms":2800,"scope":"single","scope_id":"proj-alpha","source_id":"agy-main","salience":"distant_mist","signal_type":"routine_mist","reason":"replace_file_content src/lib.rs"}
+{"schema_version":"1.0","t_ms":5200,"scope":"single","scope_id":"proj-alpha","source_id":"agy-main","salience":"foreground_key","signal_type":"agent_completed","scope_idle":false,"reason":"cargo test passed"}
+{"schema_version":"1.0","t_ms":7400,"scope":"single","scope_id":"proj-alpha","source_id":"agy-main","salience":"foreground_key","signal_type":"agent_completed","scope_idle":true,"reason":"Stop(NO_TOOL_CALL)"}

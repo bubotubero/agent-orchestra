@@ -1,0 +1,60 @@
+id = "warm-analog-ambient"
+name = "Warm Tape Analog & Tines"
+sustain_class = "SynthPad"
+base_centroid_hz = 2250.0
+strum_stagger_ms = 32.0
+
+[heartbeat]
+style = "analog-sub"
+single_hz = 70.0
+swarm_hz = 58.0
+multi_swarm_hz = 46.0
+wood_overtone_ratio = 2.00
+lpf_hz = 175.0
+
+[hall]
+decay_sec = 3.5
+warmth_lpf_hz = 2100.0
+fg_wet_send = 0.48
+mist_wet_send = 0.88
+mist_lpf_hz = 780.0
+
+[voices.startup]
+model = "warm-rhodes"
+attack_ms = 22.0
+release_sec = 2.5
+stage_depth = 0.40
+formant_hz = 450.0
+round_robin_count = 2
+
+[voices.milestone]
+model = "warm-rhodes"
+attack_ms = 20.0
+release_sec = 2.5
+stage_depth = 0.38
+formant_hz = 460.0
+round_robin_count = 2
+
+[voices.gravity]
+model = "analog-brass"
+attack_ms = 260.0
+release_sec = 2.7
+stage_depth = 0.20
+formant_hz = 520.0
+round_robin_count = 2
+
+[voices.blocked]
+model = "warm-rhodes"
+attack_ms = 24.0
+release_sec = 2.8
+stage_depth = 0.24
+formant_hz = 440.0
+round_robin_count = 2
+
+[voices.mist]
+model = "tape-polysynth"
+attack_ms = 600.0
+release_sec = 3.2
+stage_depth = 0.86
+formant_hz = 320.0
+round_robin_count = 2

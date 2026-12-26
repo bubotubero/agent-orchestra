@@ -1,0 +1,20 @@
+{
+  "enforce_gates": false,
+  "window_ms": 1100,
+  "escalate_patterns": [
+    "rm -rf",
+    "git push.*(--force|-f)",
+    "DROP TABLE",
+    "kubectl delete",
+    "terraform destroy",
+    "npm publish"
+  ],
+  "routine_mist_tools": [
+    "view_file",
+    "grep_search",
+    "find_by_name",
+    "list_dir",
+    "replace_file_content",
+    "write_to_file"
+  ]
+}

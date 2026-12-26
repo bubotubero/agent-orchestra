@@ -1,0 +1,60 @@
+id = "concert-harp-marimba"
+name = "Kyoto Concert Harp & Rosewood Marimba"
+sustain_class = "PluckedDecay"
+base_centroid_hz = 650.0
+strum_stagger_ms = 52.0
+
+[heartbeat]
+style = "rosewood-gourd"
+single_hz = 74.0
+swarm_hz = 62.0
+multi_swarm_hz = 50.0
+wood_overtone_ratio = 2.20
+lpf_hz = 210.0
+
+[hall]
+decay_sec = 3.6
+warmth_lpf_hz = 2800.0
+fg_wet_send = 0.52
+mist_wet_send = 0.88
+mist_lpf_hz = 800.0
+
+[voices.startup]
+model = "karplus-harp"
+attack_ms = 16.0
+release_sec = 2.7
+stage_depth = 0.38
+formant_hz = 420.0
+round_robin_count = 3
+
+[voices.milestone]
+model = "karplus-harp"
+attack_ms = 16.0
+release_sec = 2.7
+stage_depth = 0.36
+formant_hz = 440.0
+round_robin_count = 3
+
+[voices.gravity]
+model = "rosewood-marimba"
+attack_ms = 20.0
+release_sec = 2.5
+stage_depth = 0.20
+formant_hz = 380.0
+round_robin_count = 2
+
+[voices.blocked]
+model = "karplus-harp"
+attack_ms = 20.0
+release_sec = 2.9
+stage_depth = 0.22
+formant_hz = 440.0
+round_robin_count = 2
+
+[voices.mist]
+model = "karplus-harp"
+attack_ms = 420.0
+release_sec = 3.2
+stage_depth = 0.85
+formant_hz = 360.0
+round_robin_count = 2

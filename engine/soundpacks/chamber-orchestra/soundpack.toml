@@ -1,0 +1,60 @@
+id = "chamber-orchestra"
+name = "Reykjavik Chamber & Felt (Default)"
+sustain_class = "BowedSustain"
+base_centroid_hz = 680.0
+strum_stagger_ms = 36.0
+
+[heartbeat]
+style = "felt-contrabass"
+single_hz = 72.0
+swarm_hz = 60.0
+multi_swarm_hz = 48.0
+wood_overtone_ratio = 2.05
+lpf_hz = 185.0
+
+[hall]
+decay_sec = 3.4
+warmth_lpf_hz = 2600.0
+fg_wet_send = 0.44
+mist_wet_send = 0.86
+mist_lpf_hz = 820.0
+
+[voices.startup]
+model = "felt-piano"
+attack_ms = 24.0
+release_sec = 2.6
+stage_depth = 0.40
+formant_hz = 380.0
+round_robin_count = 3
+
+[voices.milestone]
+model = "felt-piano"
+attack_ms = 22.0
+release_sec = 2.5
+stage_depth = 0.38
+formant_hz = 420.0
+round_robin_count = 3
+
+[voices.gravity]
+model = "muted-horn-cello"
+attack_ms = 240.0
+release_sec = 2.8
+stage_depth = 0.18
+formant_hz = 560.0
+round_robin_count = 2
+
+[voices.blocked]
+model = "felt-piano"
+attack_ms = 28.0
+release_sec = 2.8
+stage_depth = 0.24
+formant_hz = 440.0
+round_robin_count = 2
+
+[voices.mist]
+model = "bowed-strings"
+attack_ms = 550.0
+release_sec = 3.0
+stage_depth = 0.82
+formant_hz = 340.0
+round_robin_count = 2

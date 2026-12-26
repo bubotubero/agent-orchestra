@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "orchestra-mixer": {
+      "command": "orchestra-mcp",
+      "args": ["--addr", "127.0.0.1:19420"]
+    }
+  }
+}

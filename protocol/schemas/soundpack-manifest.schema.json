@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://bubotubero.github.io/agent-orchestra/schemas/soundpack-manifest.schema.json",
+  "title": "SoundpackManifest",
+  "description": "Swappable instrumentarium & single-sound capability descriptor driving engine/ FluidAdapter.",
+  "type": "object",
+  "required": ["id", "name", "sustain_class", "base_centroid_hz", "heartbeat", "hall", "voices"],
+  "additionalProperties": false,
+  "properties": {
+    "id": { "type": "string", "pattern": "^[a-z0-9-]+$" },
+    "name": { "type": "string", "minLength": 1 },
+    "sustain_class": { "type": "string", "enum": ["BowedSustain", "PluckedDecay", "SynthPad"] },
+    "base_centroid_hz": { "type": "number", "minimum": 120, "maximum": 4000 },
+    "strum_stagger_ms": { "type": "number", "minimum": 0, "maximum": 120 },
+    "heartbeat": {
+      "type": "object",
+      "required": ["style", "single_hz", "swarm_hz", "multi_swarm_hz", "wood_overtone_ratio", "lpf_hz"],
+      "additionalProperties": false,
+      "properties": {
+        "style": { "type": "string", "enum": ["felt-contrabass", "rosewood-gourd", "analog-sub"] },
+        "single_hz": { "type": "number", "minimum": 40, "maximum": 95 },
+        "swarm_hz": { "type": "number", "minimum": 40, "maximum": 85 },
+        "multi_swarm_hz": { "type": "number", "minimum": 35, "maximum": 75 },
+        "wood_overtone_ratio": { "type": "number", "minimum": 1.5, "maximum": 2.8 },
+        "lpf_hz": { "type": "number", "minimum": 120, "maximum": 240 }
+      }
+    },
+    "hall": {
+      "type": "object",
+      "required": ["decay_sec", "warmth_lpf_hz", "fg_wet_send", "mist_wet_send", "mist_lpf_hz"],
+      "additionalProperties": false,
+      "properties": {
+        "decay_sec": { "type": "number", "minimum": 1.2, "maximum": 4.5 },
+        "warmth_lpf_hz": { "type": "number", "minimum": 1200, "maximum": 3600 },
+        "fg_wet_send": { "type": "number", "minimum": 0.15, "maximum": 0.70 },
+        "mist_wet_send": { "type": "number", "minimum": 0.80, "maximum": 0.95 },
+        "mist_lpf_hz": { "type": "number", "minimum": 500, "maximum": 900 }
+      }
+    },
+    "voices": {
+      "type": "object",
+      "required": ["startup", "milestone", "gravity", "blocked", "mist"],
+      "additionalProperties": false,
+      "properties": {
+        "startup": { "$ref": "#/$defs/voiceSlot" },
+        "milestone": { "$ref": "#/$defs/voiceSlot" },
+        "gravity": { "$ref": "#/$defs/voiceSlot" },
+        "blocked": { "$ref": "#/$defs/voiceSlot" },
+        "mist": { "$ref": "#/$defs/voiceSlot" }
+      }
+    }
+  },
+  "$defs": {
+    "voiceSlot": {
+      "type": "object",
+      "required": ["model", "attack_ms", "release_sec", "stage_depth", "formant_hz"],
+      "additionalProperties": false,
+      "properties": {
+        "model": { "type": "string" },
+        "attack_ms": { "type": "number", "minimum": 15, "maximum": 700 },
+        "release_sec": { "type": "number", "minimum": 0.4, "maximum": 4.0 },
+        "stage_depth": { "type": "number", "minimum": 0.1, "maximum": 0.95 },
+        "formant_hz": { "type": "number", "minimum": 200, "maximum": 1200 },
+        "round_robin_count": { "type": "integer", "minimum": 1, "maximum": 8, "default": 2 }
+      }
+    }
+  }
+}

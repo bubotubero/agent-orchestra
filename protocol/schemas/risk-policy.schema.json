@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://bubotubero.github.io/agent-orchestra/schemas/risk-policy.schema.json",
+  "title": "RiskPolicy",
+  "description": "Shared salience & optional PreToolUse safety gate configuration for integrations/.",
+  "type": "object",
+  "required": ["enforce_gates", "window_ms", "escalate_patterns", "routine_mist_tools"],
+  "additionalProperties": false,
+  "properties": {
+    "enforce_gates": {
+      "type": "boolean",
+      "default": false,
+      "description": "False = strictly observational (sound-only); True = emit PreToolUse force_ask on escalate_patterns."
+    },
+    "window_ms": { "type": "integer", "minimum": 150, "maximum": 3000, "default": 1100 },
+    "escalate_patterns": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "routine_mist_tools": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    }
+  }
+}

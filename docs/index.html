@@ -1,0 +1,905 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Agent Orchestra — Salience-First Orchestral Sonification Portal &amp; Sandbox v4.1</title>
+  <link rel="icon" href="data:," />
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --card: #121826;
+      --surface: #0f1420;
+      --border: #222c42;
+      --fg: #e6edf7;
+      --muted: #93a3bc;
+      --primary: #60a5fa;
+      --primary-fg: #08111f;
+      --success: #34d399;
+      --warning: #fbbf24;
+      --error: #f87171;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--fg);
+      line-height: 1.5;
+      padding: 20px;
+    }
+    .container { max-width: 1120px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+    .surface { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 10px; }
+    .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+    .grid-7 { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 8px; }
+    .grid-6 { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 12px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 12px; }
+    h1 { margin: 0; font-size: 1.35rem; letter-spacing: -0.02em; }
+    h2 { margin: 0 0 8px 0; font-size: 1rem; }
+    .muted { color: var(--muted); font-size: 0.82rem; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.78rem; }
+    .badge {
+      display: inline-block; padding: 3px 8px; border-radius: 999px;
+      border: 1px solid var(--border); background: var(--surface); font-size: 0.75rem;
+    }
+    button {
+      cursor: pointer; font-family: inherit; font-size: 0.8rem; font-weight: 500;
+      padding: 7px 12px; border-radius: 7px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--fg); transition: opacity 0.15s, border-color 0.15s;
+    }
+    button:hover { opacity: 0.88; border-color: var(--primary); }
+    button.primary { background: var(--primary); color: var(--primary-fg); border-color: var(--primary); font-weight: 600; }
+    button.success { background: var(--success); color: var(--primary-fg); border-color: var(--success); font-weight: 600; }
+    button.warn { color: var(--warning); border-color: var(--warning); }
+    button.danger { color: var(--error); border-color: var(--error); }
+    select, input[type="range"] { width: 100%; }
+    select {
+      padding: 6px 8px; border-radius: 6px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--fg); font-size: 0.8rem;
+    }
+    input[type="range"] { accent-color: var(--primary); }
+    .phase-pill { opacity: 0.55; transition: all 0.2s; }
+    .phase-pill.active { opacity: 1; border: 2px solid var(--primary); }
+    .dot { display: inline-block; width: 11px; height: 11px; border-radius: 50%; background: var(--muted); transition: transform 0.15s; }
+    .dot.pulse { background: var(--primary); transform: scale(1.35); }
+    .hidden { display: none !important; }
+    .tab-bar { display: flex; flex-wrap: wrap; gap: 8px; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
+    .log-box { max-height: 210px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+    .log-row {
+      padding: 6px 10px; border-radius: 6px; border: 1px solid var(--border);
+      background: var(--surface); display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px;
+    }
+    a { color: var(--primary); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+    th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; }
+    .c-primary { color: var(--primary); }
+    .c-success { color: var(--success); }
+    .c-warning { color: var(--warning); }
+    .c-error { color: var(--error); }
+  </style>
+</head>
+<body>
+  <div class="container">
+
+    <!-- Header -->
+    <div class="row" style="border-bottom: 1px solid var(--border); padding-bottom: 14px;">
+      <div>
+        <div class="row" style="justify-content: flex-start;">
+          <h1>Agent Orchestra</h1>
+          <span class="badge mono c-primary">Sandbox v4.1 · Harmonic-Locked Engine</span>
+          <a class="badge mono" href="https://github.com/bubotubero/agent-orchestra" target="_blank" rel="noreferrer">GitHub Repo ↗</a>
+        </div>
+        <div class="muted" style="margin-top: 4px; max-width: 780px;">
+          Salience-first orchestral sonification for AI agents and swarms. <strong>Heartbeat = Life &amp; Status Summary</strong> harmonically locked to Accumulation Window <code>W</code>; routine file reads/edits dissolve into a <code>-32 dB</code> distant reverberant mist; only key events play proportional foreground clues on the <code>Lub</code> downbeat.
+        </div>
+      </div>
+      <button id="stopBtn">Fade to Silence</button>
+    </div>
+
+    <!-- Explicit Phases 0..6 Timeline -->
+    <div class="card">
+      <div class="row" style="margin-bottom: 10px;">
+        <div class="row" style="justify-content: flex-start;">
+          <span id="hbDot" class="dot"></span>
+          <strong>Living Heartbeat Summary (Phases 0–6)</strong>
+          <span id="scopeReadout" class="badge mono">Scope: Swarm (12 workers) · 60 Hz Contrabass</span>
+        </div>
+        <span id="hbLockReadout" class="mono c-primary">Lock: W=1100ms → T_hb=1100ms (1:1 · 55 BPM)</span>
+      </div>
+      <div class="grid-7" id="phaseStrip">
+        <div data-phase="0" class="surface phase-pill active"><div class="mono muted">Phase 0</div><strong>Dormant</strong><div class="muted">True Silence</div></div>
+        <div data-phase="1" class="surface phase-pill"><div class="mono muted">Phase 1</div><strong>Starting</strong><div class="muted">0.95× Awaken</div></div>
+        <div data-phase="2" class="surface phase-pill"><div class="mono muted">Phase 2</div><strong>Flow / Think</strong><div class="muted">1.0× + Mist</div></div>
+        <div data-phase="3" class="surface phase-pill"><div class="mono muted">Phase 3</div><strong>Milestone</strong><div class="muted">Done Clue</div></div>
+        <div data-phase="4" class="surface phase-pill"><div class="mono muted">Phase 4</div><strong>Blocked</strong><div class="muted">0.75× + Gsus4</div></div>
+        <div data-phase="5" class="surface phase-pill"><div class="mono muted">Phase 5</div><strong>Distress</strong><div class="muted">1.5× + Cooldown</div></div>
+        <div data-phase="6" class="surface phase-pill"><div class="mono muted">Phase 6</div><strong>Completed</strong><div class="muted">Ritardando Rest</div></div>
+      </div>
+    </div>
+
+    <!-- Scope, Soundpack, Window W & 3-Layer Mixer -->
+    <div class="card grid-6">
+      <label>
+        <div class="muted" style="margin-bottom: 4px;">Listening Scope (Body Pitch)</div>
+        <select id="scopeSelect">
+          <option value="single">Single Agent (W=600ms · 72Hz)</option>
+          <option value="swarm" selected>Swarm 12w (W=1100ms · 60Hz)</option>
+          <option value="multi_swarm">Set of Swarms (W=1800ms · 48Hz)</option>
+        </select>
+      </label>
+      <label>
+        <div class="muted" style="margin-bottom: 4px;">Swappable Soundpack</div>
+        <select id="packSelect">
+          <option value="chamber-orchestra">Chamber &amp; Felt (Bowed)</option>
+          <option value="concert-harp-marimba">Harp &amp; Marimba (Plucked)</option>
+          <option value="warm-analog-ambient">Tape Analog (Auto-Tamed)</option>
+        </select>
+      </label>
+      <label>
+        <div class="row muted" style="margin-bottom: 4px;"><span>Window (W)</span><span id="winVal" class="mono c-primary">1100 ms</span></div>
+        <input id="winSlider" type="range" min="150" max="3000" step="50" value="1100" />
+      </label>
+      <label>
+        <div class="row muted" style="margin-bottom: 4px;"><span>1. Heartbeat</span><span id="hbVal" class="mono">100%</span></div>
+        <input id="hbSlider" type="range" min="0" max="150" value="100" />
+      </label>
+      <label>
+        <div class="row muted" style="margin-bottom: 4px;"><span>2. Key Cues</span><span id="fgVal" class="mono">100%</span></div>
+        <input id="fgSlider" type="range" min="0" max="150" value="100" />
+      </label>
+      <label>
+        <div class="row muted" style="margin-bottom: 4px;"><span>3. Distant Mist</span><span id="mistVal" class="mono">100% (-32dB)</span></div>
+        <input id="mistSlider" type="range" min="0" max="100" value="100" />
+      </label>
+    </div>
+
+    <!-- Interactive Blocked Banner -->
+    <div id="blockedBanner" class="card hidden" style="border-color: var(--warning);">
+      <div class="row">
+        <div>
+          <strong class="c-warning">● PHASE 4: BLOCKED — Patient 0.75× Heartbeat + Floating Gsus4</strong>
+          <span id="backoffBadge" class="badge mono" style="margin-left: 8px;">Next: 4s</span>
+          <div class="muted" style="margin-top: 3px;">worker-4 paused on permission approval. Approve to resolve Gsus4 → Cadd9 + ritardando rest.</div>
+        </div>
+        <div class="row">
+          <button id="approveBtn" class="success">Approve &amp; Resolve</button>
+          <button id="denyBtn" class="danger">Deny &amp; Rest</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Navigation Tabs -->
+    <div class="tab-bar">
+      <button data-tab="sandbox" class="tab-btn primary">1. Interactive Sandbox v4.1 (6 Cases)</button>
+      <button data-tab="arch" class="tab-btn">2. 3-Layer Architecture &amp; AGENTS.md Map</button>
+      <button data-tab="docs" class="tab-btn">3. Decisions (ADRs) &amp; Normative Specs</button>
+    </div>
+
+    <!-- TAB 1: SANDBOX CASES -->
+    <div id="tab-sandbox" class="tab-panel grid-3">
+      <div class="card" style="display:flex; flex-direction:column; justify-content:space-between; gap:12px;">
+        <div>
+          <div class="mono c-primary">Case 1 · Fatigue Check (Phase 2)</div>
+          <h2>Calm 20s Flow (Distant Mist Only)</h2>
+          <div class="muted">15 routine reads &amp; edits dissolve into <code>-32 dB</code> / 86%-wet mist over a harmonic-locked Heartbeat. Slide <em>3. Distant Mist</em> to 0% mid-play to A/B compare.</div>
+        </div>
+        <button id="btnCase1" class="primary">▶ Play Calm Flow Test</button>
+      </div>
+
+      <div class="card" style="display:flex; flex-direction:column; justify-content:space-between; gap:12px;">
+        <div>
+          <div class="mono c-error">Case 2 · Proportional Window W &amp; Cooldown</div>
+          <h2>Agents Killed (x=1 / 3 / 9) + Recovery</h2>
+          <div class="muted">Tap rapidly inside Window <code>W</code>: events flush as <strong>ONE unified gesture on the Lub downbeat</strong>, then Heartbeat gradually recovers over 4 calm beats.</div>
+        </div>
+        <div style="display:flex; flex-direction:column; gap:6px;">
+          <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:6px;">
+            <button data-kill="1" class="mono">Kill +1</button>
+            <button data-kill="3" class="mono warn">Kill +3</button>
+            <button data-kill="9" class="mono danger">Kill +9</button>
+          </div>
+          <button id="btnCase2" class="primary">▶ Play Guided 1 → 3 → 9 + Recovery</button>
+        </div>
+      </div>
+
+      <div class="card" style="display:flex; flex-direction:column; justify-content:space-between; gap:12px;">
+        <div>
+          <div class="mono c-success">Case 3 · Full Lifecycle (Phases 1→2→3→6)</div>
+          <h2>Startup → Flow → Milestone → Rest</h2>
+          <div class="muted">Awakening open fifth → quiet flow &amp; mist → gentle <code>Cmaj9</code> milestone clue → <code>Cadd9</code> completion + ritardando fade to Phase 0 silence.</div>
+        </div>
+        <button id="btnCase3" class="primary">▶ Play Full Lifecycle</button>
+      </div>
+
+      <div class="card" style="display:flex; flex-direction:column; justify-content:space-between; gap:12px;">
+        <div>
+          <div class="mono c-warning">Case 4 · Human Gate (Phase 4)</div>
+          <h2>Blocked / Waiting (Interactive)</h2>
+          <div class="muted">Heartbeat slows to patient <code>0.75×</code> while floating <code>Gsus4</code> backs off (<code>4s→8s→16s→32s</code>) until you click Approve or Deny.</div>
+        </div>
+        <button id="btnCase4" class="primary">▶ Play Blocked Scenario</button>
+      </div>
+
+      <div class="card" style="display:flex; flex-direction:column; justify-content:space-between; gap:12px;">
+        <div>
+          <div class="mono c-error">Case 5 · Escalation &amp; Mist Ducking</div>
+          <h2>Dangerous Command During Flow</h2>
+          <div class="muted">Swarm mist ducks <code>-8 dB</code>; noble low French-horn <code>Cm9</code> alerts you on the downbeat while Heartbeat elevates, then gradually recovers.</div>
+        </div>
+        <button id="btnCase5" class="primary">▶ Play Escalation Scenario</button>
+      </div>
+
+      <div class="card" style="display:flex; flex-direction:column; justify-content:space-between; gap:12px;">
+        <div>
+          <div class="mono c-primary">Case 6 · Priority + Soft Staggering</div>
+          <h2>Competing Events in Same Window W</h2>
+          <div class="muted">Switches to <strong>Set of Swarms (48 Hz body)</strong>: 5 kills AND 4 completions arrive inside the same window <code>W</code>. Kills own <code>Lub</code>; completions stagger cleanly <code>+1 beat</code>!</div>
+        </div>
+        <button id="btnCase6" class="primary">▶ Play Multi-Swarm Collision</button>
+      </div>
+    </div>
+
+    <!-- TAB 2: 3-LAYER ARCHITECTURE & AGENTS.MD MAP -->
+    <div id="tab-arch" class="tab-panel hidden card">
+      <h2>3-Layer Decoupled Monorepo &amp; Hierarchical <code>AGENTS.md</code> Routing</h2>
+      <div class="muted" style="margin-bottom: 12px;">
+        The pure Sound Engine (<code>engine/</code>) has <strong>zero knowledge</strong> of Antigravity, IDEs, shells, or coding tools. It consumes only canonical semantic signals defined in <code>protocol/</code>.
+      </div>
+      <table>
+        <thead>
+          <tr><th>Folder</th><th>Layer</th><th>Local Rules</th><th>Responsibility</th></tr>
+        </thead>
+        <tbody>
+          <tr><td class="mono">./</td><td>Root</td><td><a href="https://github.com/bubotubero/agent-orchestra/blob/main/AGENTS.md" target="_blank">AGENTS.md</a></td><td>5 global invariants &amp; folder routing map.</td></tr>
+          <tr><td class="mono">protocol/</td><td>Contract</td><td><a href="https://github.com/bubotubero/agent-orchestra/blob/main/protocol/AGENTS.md" target="_blank">protocol/AGENTS.md</a></td><td>JSON Schemas (<code>OrchestraSignal</code>, <code>SoundpackManifest</code>, <code>RiskPolicy</code>) &amp; JSONL traces.</td></tr>
+          <tr><td class="mono">engine/core/</td><td>Pure Engine</td><td><a href="https://github.com/bubotubero/agent-orchestra/blob/main/engine/AGENTS.md" target="_blank">engine/AGENTS.md</a></td><td>WASM-ready Heartbeat <code>PulseEngine</code>, Window <code>W</code>, Priority Staggerer, <code>FluidAdapter</code>.</td></tr>
+          <tr><td class="mono">engine/dsp/ &amp; daemon/</td><td>Pure Engine</td><td><a href="https://github.com/bubotubero/agent-orchestra/blob/main/engine/AGENTS.md" target="_blank">engine/AGENTS.md</a></td><td><code>kira</code> + <code>fundsp</code> audio renderer, 3.4s Hall Reverb, <code>127.0.0.1:19420</code> cross-platform daemon.</td></tr>
+          <tr><td class="mono">engine/soundpacks/</td><td>Pure Engine</td><td><a href="https://github.com/bubotubero/agent-orchestra/blob/main/engine/soundpacks/AGENTS.md" target="_blank">soundpacks/AGENTS.md</a></td><td>Swappable TOML instrumentariums (Chamber, Harp/Marimba, Tape Analog).</td></tr>
+          <tr><td class="mono">integrations/antigravity/</td><td>Harness (P0)</td><td><a href="https://github.com/bubotubero/agent-orchestra/blob/main/integrations/antigravity/AGENTS.md" target="_blank">antigravity/AGENTS.md</a></td><td>Native root <code>hooks.json</code>, <code>plugin.json</code>, <code>mcp_config.json</code> mapping Antigravity hooks → <code>protocol/</code>.</td></tr>
+          <tr><td class="mono">integrations/_shared/ &amp; others</td><td>Harness (P1/P2)</td><td><a href="https://github.com/bubotubero/agent-orchestra/blob/main/integrations/AGENTS.md" target="_blank">integrations/AGENTS.md</a></td><td><code>&lt;2 ms</code> emitter CLI + Claude Code, Gemini CLI, VS Code/Cursor, JetBrains adapters.</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- TAB 3: DECISIONS (ADRS) & NORMATIVE SPECS -->
+    <div id="tab-docs" class="tab-panel hidden grid-2">
+      <div class="card">
+        <h2>Reasoning Decisions — <code>decisions/</code> (WHY)</h2>
+        <table>
+          <tbody>
+            <tr><td class="mono"><a href="https://github.com/bubotubero/agent-orchestra/blob/main/decisions/ADR-001-salience-first-three-layer-model.md" target="_blank">ADR-001</a></td><td>Salience-First Three-Layer Acoustic Model (Heartbeat, Key Cues, Mist)</td></tr>
+            <tr><td class="mono"><a href="https://github.com/bubotubero/agent-orchestra/blob/main/decisions/ADR-002-harmonic-locked-heartbeat-and-window.md" target="_blank">ADR-002</a></td><td>Harmonic-Locked Heartbeat &amp; Window W (`800–1500ms`, `72/60/48 Hz`, Cooldown)</td></tr>
+            <tr><td class="mono"><a href="https://github.com/bubotubero/agent-orchestra/blob/main/decisions/ADR-003-proportional-window-aggregation-and-collisions.md" target="_blank">ADR-003</a></td><td>Proportional Window Aggregation `M(x)` &amp; Priority Staggering</td></tr>
+            <tr><td class="mono"><a href="https://github.com/bubotubero/agent-orchestra/blob/main/decisions/ADR-004-pure-engine-vs-integrations-split.md" target="_blank">ADR-004</a></td><td>Strict 3-Layer Monorepo Split (`protocol/` ↔ `engine/` ↔ `integrations/`)</td></tr>
+            <tr><td class="mono"><a href="https://github.com/bubotubero/agent-orchestra/blob/main/decisions/ADR-005-fluid-single-sound-customization-and-acoustics.md" target="_blank">ADR-005</a></td><td>Fluid Single-Sound Customization &amp; McAdams/Bregman/Hermann Acoustics</td></tr>
+            <tr><td class="mono"><a href="https://github.com/bubotubero/agent-orchestra/blob/main/decisions/ADR-006-cross-platform-transport-and-ui-surfaces.md" target="_blank">ADR-006</a></td><td>Cross-Platform `127.0.0.1:19420` Transport &amp; CLI Audio-Focus vs. IDE Mixer</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="card">
+        <h2>Normative Contracts — <code>spec/</code> (WHAT)</h2>
+        <table>
+          <tbody>
+            <tr><td class="mono"><a href="https://github.com/bubotubero/agent-orchestra/blob/main/spec/01-lifecycle-phases-and-salience.md" target="_blank">Spec 01</a></td><td>Lifecycle Phases `0–6`, Listening Scopes &amp; Canonical Signal Taxonomy</td></tr>
+            <tr><td class="mono"><a href="https://github.com/bubotubero/agent-orchestra/blob/main/spec/02-windowing-heartbeat-and-sync.md" target="_blank">Spec 02</a></td><td>Harmonic Lock Formula `T_hb(W)`, `Lub` Flush, `M(x)` &amp; Recovery Math</td></tr>
+            <tr><td class="mono"><a href="https://github.com/bubotubero/agent-orchestra/blob/main/spec/03-note-construction-and-voice-leading.md" target="_blank">Spec 03</a></td><td>Functional Voicings, Common-Tone Tie Solver &amp; Bit-Exact Determinism</td></tr>
+            <tr><td class="mono"><a href="https://github.com/bubotubero/agent-orchestra/blob/main/spec/04-sound-customization-and-fluid-mixing.md" target="_blank">Spec 04</a></td><td>6 Single-Sound Domains, `FluidAdapter` &amp; 48 kHz Comfort Budgets</td></tr>
+            <tr><td class="mono"><a href="https://github.com/bubotubero/agent-orchestra/blob/main/spec/05-transport-and-surface-contracts.md" target="_blank">Spec 05</a></td><td>Loopback Endpoints, `&lt;2 ms` Hook Budget &amp; Surface UX Rules</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Live Event Stream -->
+    <div class="card">
+      <div class="row" style="margin-bottom: 8px;">
+        <strong>Live Harmonic-Locked Event &amp; Downbeat Flush Log</strong>
+        <div class="row mono muted">
+          <span>Active Cue: <strong id="cueReadout" style="color:var(--fg);">—</strong></span>
+          <span>Window M(x): <strong id="magReadout" class="c-primary">—</strong></span>
+          <button id="clearLogBtn" style="padding: 3px 8px;">Clear</button>
+        </div>
+      </div>
+      <div id="eventLog" class="log-box mono">
+        <div class="muted">Click any of the 6 test cases above to audition the Harmonic-Locked Window-to-Heartbeat Engine...</div>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. DETERMINISTIC PRNG, BIQUAD & DUAL-MORPHING WAVETABLES (48 kHz)
+    // =========================================================================
+    const TABLE_SIZE = 4096;
+    const KEYZONES = [65.41, 98.00, 146.83, 220.00, 329.63, 493.88];
+    const SCOPE_CFG = {
+      single:      { label: 'Single Agent',       defaultW: 600,  bodyHz: 72, bodyName: '72 Hz Cello Body' },
+      swarm:       { label: 'Swarm (12 workers)', defaultW: 1100, bodyHz: 60, bodyName: '60 Hz Contrabass' },
+      multi_swarm: { label: 'Set of Swarms (3)',  defaultW: 1800, bodyHz: 48, bodyName: '48 Hz Hall Bass' }
+    };
+    const PRIORITY_RANK = { agent_killed: 1, escalate_human: 1, budget_critical: 2, blocked: 3, agent_completed: 4, startup: 5 };
+
+    function createPRNG(seed = 0xA6E4701) {
+      let a = seed >>> 0;
+      return () => {
+        a |= 0; a = (a + 0x6D2B79F5) | 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+    function sCurve(t) { const c = Math.max(0, Math.min(1, t)); return 0.5 - 0.5 * Math.cos(Math.PI * c); }
+    function proportionalM(x, ref = 9) { return Math.max(0, Math.min(1, Math.log2(1 + Math.max(1, x)) / Math.log2(1 + ref))); }
+
+    // Spec 02: Harmonic Lock Formula T_hb_base(W) in [800ms, 1500ms]
+    function computeHarmonicBaseMs(wMs) {
+      let t = wMs, ratio = '1:1';
+      if (t < 800) {
+        let mul = 1;
+        while (t < 800) { t *= 2; mul *= 2; }
+        ratio = `${mul}×W`;
+      } else if (t > 1500) {
+        let div = 1;
+        while (t > 1500) { t /= 2; div *= 2; }
+        ratio = `W/${div}`;
+      }
+      return { baseMs: Math.round(t), ratio };
+    }
+
+    class Biquad {
+      constructor(type, freq, Q = 0.707, gainDb = 0, sr = 48000) {
+        this.x1 = 0; this.x2 = 0; this.y1 = 0; this.y2 = 0;
+        const f = Math.max(20, Math.min(sr * 0.45, freq));
+        const w0 = (2 * Math.PI * f) / sr, cosw = Math.cos(w0), sinw = Math.sin(w0);
+        const alpha = sinw / (2 * Math.max(0.05, Q)), A = Math.pow(10, gainDb / 40);
+        let b0 = 1, b1 = 0, b2 = 0, a0 = 1, a1 = 0, a2 = 0;
+        if (type === 'lowpass') { b0 = (1 - cosw) / 2; b1 = 1 - cosw; b2 = (1 - cosw) / 2; a0 = 1 + alpha; a1 = -2 * cosw; a2 = 1 - alpha; }
+        else if (type === 'highpass') { b0 = (1 + cosw) / 2; b1 = -(1 + cosw); b2 = (1 + cosw) / 2; a0 = 1 + alpha; a1 = -2 * cosw; a2 = 1 - alpha; }
+        else if (type === 'peaking') { b0 = 1 + alpha * A; b1 = -2 * cosw; b2 = 1 - alpha * A; a0 = 1 + alpha / A; a1 = -2 * cosw; a2 = 1 - alpha / A; }
+        this.b0 = b0 / a0; this.b1 = b1 / a0; this.b2 = b2 / a0; this.a1 = a1 / a0; this.a2 = a2 / a0;
+      }
+      process(x) {
+        const y = this.b0 * x + this.b1 * this.x1 + this.b2 * this.x2 - this.a1 * this.y1 - this.a2 * this.y2;
+        this.x2 = this.x1; this.x1 = x; this.y2 = this.y1; this.y1 = y;
+        return y;
+      }
+    }
+
+    const WT_CACHE = new Map();
+    function getDualWT(key, partials) {
+      if (WT_CACHE.has(key)) return WT_CACHE.get(key);
+      const dark = new Float32Array(TABLE_SIZE), bright = new Float32Array(TABLE_SIZE);
+      let mD = 0, mB = 0;
+      for (let i = 0; i < TABLE_SIZE; i++) {
+        const ph = (2 * Math.PI * i) / TABLE_SIZE;
+        let d = 0, b = 0;
+        for (let h = 0; h < partials.length; h++) { const n = h + 1; const s = Math.sin(n * ph) * partials[h]; b += s; d += s / Math.pow(n, 1.45); }
+        dark[i] = d; bright[i] = b;
+        if (Math.abs(d) > mD) mD = Math.abs(d);
+        if (Math.abs(b) > mB) mB = Math.abs(b);
+      }
+      for (let i = 0; i < TABLE_SIZE; i++) { dark[i] /= (mD || 1); bright[i] /= (mB || 1); }
+      const wt = { dark, bright }; WT_CACHE.set(key, wt); return wt;
+    }
+    function sampleWT(tbl, ph01) {
+      const pos = (ph01 - Math.floor(ph01)) * TABLE_SIZE, i0 = pos | 0;
+      return tbl[i0] + (pos - i0) * (tbl[(i0 + 1) & (TABLE_SIZE - 1)] - tbl[i0]);
+    }
+
+    const PACKS = {
+      'chamber-orchestra':    { hbStyle: 'felt-contrabass', warmthHz: 2600, fg: 'felt-piano',   swell: 'bowed-strings',  gravity: 'muted-horn-cello', mist: 'bowed-strings' },
+      'concert-harp-marimba': { hbStyle: 'rosewood-gourd',  warmthHz: 2800, fg: 'karplus-harp', swell: 'karplus-harp',   gravity: 'rosewood-marimba', mist: 'karplus-harp' },
+      'warm-analog-ambient':  { hbStyle: 'analog-sub',      warmthHz: 2100, fg: 'warm-rhodes',  swell: 'tape-polysynth', gravity: 'analog-brass',     mist: 'tape-polysynth' }
+    };
+
+    function bakeVoicePCM(sr, model, freq, durSec = 2.8) {
+      const len = Math.floor(sr * durSec), outL = new Float32Array(len), outR = new Float32Array(len);
+      const rng = createPRNG(Math.floor(freq * 100) + model.length * 997);
+      if (model === 'felt-piano' || model === 'warm-rhodes') {
+        const wt = getDualWT(model, model === 'warm-rhodes' ? [1.0, 0.38, 0.16, 0.07] : [1.0, 0.50, 0.24, 0.11, 0.045]);
+        const det = [-1.1, 0.0, 1.2].map(c => Math.pow(2, c / 1200)), ph = [rng(), rng(), rng()], atkS = Math.floor(0.022 * sr);
+        for (let i = 0; i < len; i++) {
+          const t = i / sr, atk = i < atkS ? sCurve(i / atkS) : 1.0, tail = i > len - 2400 ? sCurve((len - i) / 2400) : 1.0;
+          const morph = Math.exp(-t / 0.36), dec = Math.exp(-t / 1.95);
+          let sL = 0, sR = 0;
+          for (let s = 0; s < 3; s++) {
+            ph[s] += (freq * det[s]) / sr;
+            const v = (sampleWT(wt.dark, ph[s]) * (1 - morph) + sampleWT(wt.bright, ph[s]) * morph) * dec;
+            if (s === 0) sL += v * 0.42; else if (s === 2) sR += v * 0.42; else { sL += v * 0.30; sR += v * 0.30; }
+          }
+          outL[i] = sL * atk * tail * 0.62; outR[i] = sR * atk * tail * 0.62;
+        }
+      } else if (model === 'karplus-harp') {
+        const N = Math.max(8, Math.round(sr / freq)), dL = new Float32Array(N), dR = new Float32Array(N);
+        const exLP = new Biquad('lowpass', Math.min(2800, freq * 6.0), 0.7, 0, sr);
+        for (let k = 0; k < N; k++) { const x = k / N; const tri = x < 0.26 ? x / 0.26 : (1 - x) / 0.74; const exc = exLP.process(tri * 0.68 + (rng() * 2 - 1) * 0.32); dL[k] = exc; dR[k] = exc * (0.97 + 0.05 * rng()); }
+        const damp = Math.pow(0.001, 1 / (freq * 3.3)), smooth = Math.max(0.14, 0.28 - freq / 3200);
+        let ptr = 0;
+        for (let i = 0; i < len; i++) {
+          const atk = i < 200 ? sCurve(i / 200) : 1.0, tail = i > len - 2400 ? sCurve((len - i) / 2400) : 1.0;
+          const cL = dL[ptr], cR = dR[ptr], nxt = (ptr + 1) % N;
+          dL[ptr] = ((1 - smooth) * cL + smooth * dL[nxt]) * damp; dR[ptr] = ((1 - smooth) * cR + smooth * dR[nxt]) * damp; ptr = nxt;
+          outL[i] = cL * atk * tail * 0.72; outR[i] = (cR * 0.8 + cL * 0.2) * atk * tail * 0.72;
+        }
+      } else if (model === 'rosewood-marimba') {
+        const modes = [[1.0, 1.0, 2.0], [2.0, 0.14, 1.1], [3.99, 0.26, 0.36]], ph = modes.map(() => rng() * Math.PI * 2), atkS = Math.floor(0.020 * sr);
+        for (let i = 0; i < len; i++) {
+          const t = i / sr, atk = i < atkS ? sCurve(i / atkS) : 1.0, tail = i > len - 2400 ? sCurve((len - i) / 2400) : 1.0;
+          let s = 0; for (let m = 0; m < modes.length; m++) { ph[m] += (2 * Math.PI * freq * modes[m][0]) / sr; s += Math.sin(ph[m]) * modes[m][1] * Math.exp(-t / modes[m][2]); }
+          outL[i] = s * atk * tail * 0.56; outR[i] = s * atk * tail * 0.56;
+        }
+      } else {
+        const isHorn = model === 'muted-horn-cello' || model === 'analog-brass';
+        const wt = getDualWT(model, isHorn ? [0.76, 1.0, 0.72, 0.40, 0.18, 0.07] : [1.0, 0.66, 0.42, 0.24, 0.12, 0.05]);
+        const players = Array.from({ length: 5 }, (_, p) => ({ det: Math.pow(2, ((p - 2) * 3.5) / 1200), vibR: 4.5 + p * 0.2, vibP: rng() * Math.PI * 2, pL: 0.76 - (p / 4) * 0.52, pR: 0.24 + (p / 4) * 0.52, ph: rng() }));
+        const nL = new Biquad('peaking', 1400, 1.6, -4.0, sr), nR = new Biquad('peaking', 1420, 1.6, -4.0, sr);
+        const atkSec = 0.24, holdEnd = durSec * 0.52, relDur = durSec - holdEnd;
+        for (let i = 0; i < len; i++) {
+          const t = i / sr;
+          const env = t < atkSec ? sCurve(t / atkSec) : (t < holdEnd ? 1.0 - 0.08 * ((t - atkSec) / (holdEnd - atkSec)) : 0.92 * Math.pow(1 - Math.min(1, (t - holdEnd) / relDur), 2.0));
+          const bloom = Math.pow(env, 1.4), vFade = t > 0.25 ? Math.min(1, (t - 0.25) / 0.35) : 0;
+          let sL = 0, sR = 0;
+          for (const pl of players) {
+            pl.ph += (freq * pl.det * (1.0 + vFade * 0.0025 * Math.sin(2 * Math.PI * pl.vibR * t + pl.vibP))) / sr;
+            const v = sampleWT(wt.dark, pl.ph) * (1 - bloom) + sampleWT(wt.bright, pl.ph) * bloom;
+            sL += v * pl.pL; sR += v * pl.pR;
+          }
+          const n = 0.42 / Math.sqrt(players.length);
+          outL[i] = nL.process(sL * env * n); outR[i] = nR.process(sR * env * n);
+        }
+      }
+      return { outL, outR };
+    }
+
+    // Scope-Deepened Heartbeat Body (Single=72Hz, Swarm=60Hz, Multi-Swarm=48Hz)
+    function bakeHeartbeatPCM(sr, style, bodyHz, dubGapSec) {
+      const len = Math.floor(sr * 0.85), outL = new Float32Array(len), outR = new Float32Array(len);
+      const beats = [
+        { s: 0.0, f0: bodyHz, f1: bodyHz * 0.64, g: 0.44, d: 0.27 },
+        { s: dubGapSec, f0: bodyHz * 1.14, f1: bodyHz * 0.74, g: 0.29, d: 0.22 }
+      ];
+      const lpL = new Biquad('lowpass', style === 'rosewood-gourd' ? 210 : 190, 0.72, 0, sr);
+      const lpR = new Biquad('lowpass', style === 'rosewood-gourd' ? 210 : 190, 0.72, 0, sr);
+      for (const b of beats) {
+        let pSub = 0, pWood = 0;
+        const sIdx = Math.floor(b.s * sr), bLen = Math.floor(b.d * sr), atkS = Math.floor(0.025 * sr);
+        for (let k = 0; k < bLen && (sIdx + k) < len; k++) {
+          const prog = k / bLen, f = b.f0 * Math.pow(b.f1 / b.f0, Math.pow(prog, 0.62));
+          pSub += (2 * Math.PI * f) / sr;
+          pWood += (2 * Math.PI * f * (style === 'rosewood-gourd' ? 2.2 : 2.05)) / sr;
+          const atk = k < atkS ? sCurve(k / atkS) : 1.0, dec = Math.pow(1 - prog, 2.05);
+          const wShare = style === 'analog-sub' ? 0.34 : 0.48;
+          const raw = (Math.sin(pSub) * (1 - wShare) + Math.sin(pWood) * wShare * Math.exp(-prog * 1.5)) * atk * dec * b.g;
+          outL[sIdx + k] += raw; outR[sIdx + k] += raw * 0.98;
+        }
+      }
+      for (let i = 0; i < len; i++) { outL[i] = lpL.process(outL[i]); outR[i] = lpR.process(outR[i]); }
+      return { outL, outR };
+    }
+
+    // =========================================================================
+    // 2. THREE-LAYER AUDIO GRAPH & HARMONIC-LOCKED PULSE ENGINE
+    // =========================================================================
+    let audioCtx = null, hbBus = null, fgBus = null, mistBus = null, mistDuck = null, hallConv = null, masterLPF = null, masterOut = null;
+    const BUF_CACHE = new Map(), HB_CACHE = new Map();
+
+    function ensureAudio() {
+      if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        hbBus = audioCtx.createGain(); fgBus = audioCtx.createGain();
+        mistBus = audioCtx.createGain(); mistDuck = audioCtx.createGain();
+        const mistLPF = audioCtx.createBiquadFilter(); mistLPF.type = 'lowpass'; mistLPF.frequency.value = 820;
+
+        hallConv = audioCtx.createConvolver();
+        const rate = audioCtx.sampleRate, irLen = Math.floor(rate * 3.4), ir = audioCtx.createBuffer(2, irLen, rate), rng = createPRNG(0xC04CE77);
+        for (let ch = 0; ch < 2; ch++) {
+          const d = ir.getChannelData(ch), lp = new Biquad('lowpass', 2250, 0.65, 0, rate), hp = new Biquad('highpass', 95, 0.6, 0, rate);
+          for (let i = Math.floor(0.02 * rate); i < irLen; i++) {
+            d[i] = hp.process(lp.process(rng() * 2 - 1)) * Math.pow(1 - i / irLen, 2.65) * 0.44;
+          }
+        }
+        hallConv.buffer = ir;
+
+        masterLPF = audioCtx.createBiquadFilter(); masterLPF.type = 'lowpass'; masterLPF.frequency.value = 2600;
+        const comp = audioCtx.createDynamicsCompressor(); comp.threshold.value = -16; comp.knee.value = 18; comp.ratio.value = 2.6;
+        masterOut = audioCtx.createGain(); masterOut.gain.value = 0.92;
+
+        const mDry = audioCtx.createGain(); mDry.gain.value = 0.14;
+        const mWet = audioCtx.createGain(); mWet.gain.value = 0.86;
+        mistBus.connect(mistLPF); mistLPF.connect(mistDuck);
+        mistDuck.connect(mDry); mDry.connect(masterLPF);
+        mistDuck.connect(mWet); mWet.connect(hallConv);
+
+        hbBus.connect(masterLPF); fgBus.connect(masterLPF); hallConv.connect(masterLPF);
+        masterLPF.connect(comp); comp.connect(masterOut); masterOut.connect(audioCtx.destination);
+        syncMixers();
+      }
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+    }
+
+    function curScope() { return document.getElementById('scopeSelect').value; }
+    function curPack() { return document.getElementById('packSelect').value; }
+    function curW() { return Number(document.getElementById('winSlider').value); }
+
+    function syncMixers() {
+      if (!audioCtx) return;
+      const now = audioCtx.currentTime;
+      hbBus.gain.setTargetAtTime(Number(document.getElementById('hbSlider').value) / 100, now, 0.04);
+      fgBus.gain.setTargetAtTime(Number(document.getElementById('fgSlider').value) / 100, now, 0.04);
+      mistBus.gain.setTargetAtTime((Number(document.getElementById('mistSlider').value) / 100) * 0.20, now, 0.05);
+      masterLPF.frequency.setTargetAtTime(PACKS[curPack()].warmthHz, now, 0.06);
+    }
+
+    function getCachedVoice(model, freq) {
+      let best = KEYZONES[0], dist = Infinity;
+      for (const z of KEYZONES) { const d = Math.abs(Math.log2(freq / z)); if (d < dist) { dist = d; best = z; } }
+      const key = `${model}|${best}`;
+      if (!BUF_CACHE.has(key)) {
+        const pcm = bakeVoicePCM(audioCtx.sampleRate, model, best, 2.8);
+        const ab = audioCtx.createBuffer(2, pcm.outL.length, audioCtx.sampleRate);
+        ab.getChannelData(0).set(pcm.outL); ab.getChannelData(1).set(pcm.outR); BUF_CACHE.set(key, ab);
+      }
+      return { buf: BUF_CACHE.get(key), baseFreq: best };
+    }
+
+    // =========================================================================
+    // 3. HARMONIC-LOCKED MASTER HEARTBEAT CLOCK, DOWNBEAT FLUSH & COOLDOWN
+    // =========================================================================
+    let activePhase = 0;
+    let phaseMultiplier = 1.0;
+    let calmBeatsSinceDistress = 0;
+    let clockTimer = null;
+    let scenarioTimers = [];
+    let blockedTimer = null;
+    let blockedWaitSec = 4;
+    let activeSources = [];
+    let pendingSignals = {};  // key: signal_type -> { count, label, pan }
+    let deferredQueue = [];   // Secondary competing signals staggered +1 beat!
+
+    function updateLockReadout() {
+      const w = curW();
+      const { baseMs, ratio } = computeHarmonicBaseMs(w);
+      const effMs = Math.max(560, Math.min(1600, Math.round(baseMs / Math.max(0.5, phaseMultiplier))));
+      const bpm = Math.round(60000 / effMs);
+      const sc = SCOPE_CFG[curScope()];
+      document.getElementById('scopeReadout').textContent = `Scope: ${sc.label} · ${sc.bodyName}`;
+      document.getElementById('hbLockReadout').textContent = activePhase === 0
+        ? `Lock: W=${w}ms → Base=${baseMs}ms (${ratio}) · Dormant`
+        : `Lock: W=${w}ms → T_hb=${effMs}ms (${ratio} × ${phaseMultiplier.toFixed(2)} = ${bpm} BPM)`;
+      return effMs;
+    }
+
+    function setPhaseVisual(p) {
+      activePhase = p;
+      document.querySelectorAll('.phase-pill').forEach(el => {
+        el.classList.toggle('active', Number(el.getAttribute('data-phase')) === p);
+      });
+      updateLockReadout();
+    }
+
+    function fireHeartbeatAudio(intensity = 0.85, dubGapSec = 0.24) {
+      ensureAudio();
+      const style = PACKS[curPack()].hbStyle;
+      const bodyHz = SCOPE_CFG[curScope()].bodyHz;
+      const key = `${style}|${bodyHz}|${dubGapSec.toFixed(2)}`;
+      if (!HB_CACHE.has(key)) {
+        const pcm = bakeHeartbeatPCM(audioCtx.sampleRate, style, bodyHz, dubGapSec);
+        const ab = audioCtx.createBuffer(2, pcm.outL.length, audioCtx.sampleRate);
+        ab.getChannelData(0).set(pcm.outL); ab.getChannelData(1).set(pcm.outR); HB_CACHE.set(key, ab);
+      }
+      const src = audioCtx.createBufferSource(); src.buffer = HB_CACHE.get(key);
+      const g = audioCtx.createGain(); g.gain.value = intensity;
+      const rev = audioCtx.createGain(); rev.gain.value = 0.16 * intensity;
+      src.connect(g); g.connect(hbBus); src.connect(rev); rev.connect(hallConv);
+      src.start(); activeSources.push(src);
+
+      const dot = document.getElementById('hbDot');
+      dot.classList.add('pulse');
+      setTimeout(() => dot.classList.remove('pulse'), 160);
+    }
+
+    function playMistDrift(freq, pan = 0) {
+      ensureAudio();
+      const { buf, baseFreq } = getCachedVoice(PACKS[curPack()].mist, freq);
+      const src = audioCtx.createBufferSource(); src.buffer = buf; src.playbackRate.value = freq / baseFreq;
+      const env = audioCtx.createGain(), now = audioCtx.currentTime;
+      env.gain.setValueAtTime(0.0001, now); env.gain.linearRampToValueAtTime(0.42, now + 0.55); env.gain.setTargetAtTime(0.0001, now + 0.70, 0.65);
+      const panner = audioCtx.createStereoPanner(); panner.pan.value = pan;
+      src.connect(env); env.connect(panner); panner.connect(mistBus);
+      src.start(now); src.stop(now + 3.0); activeSources.push(src);
+    }
+
+    function duckMist(on) {
+      if (!audioCtx || !mistDuck) return;
+      mistDuck.gain.setTargetAtTime(on ? 0.38 : 1.0, audioCtx.currentTime, on ? 0.08 : 0.45);
+    }
+
+    function playFG(model, freqs, { gain = 0.62, staggerMs = 45, atkSec = 0.04, relSec = 2.5, pan = 0, wet = 0.42 } = {}) {
+      ensureAudio();
+      freqs.forEach((f, idx) => {
+        const { buf, baseFreq } = getCachedVoice(model, f);
+        const src = audioCtx.createBufferSource(); src.buffer = buf; src.playbackRate.value = f / baseFreq;
+        const env = audioCtx.createGain(), panner = audioCtx.createStereoPanner(); panner.pan.value = pan;
+        const dry = audioCtx.createGain(); dry.gain.value = 1 - wet * 0.45;
+        const wNode = audioCtx.createGain(); wNode.gain.value = wet;
+        const startAt = audioCtx.currentTime + (idx * staggerMs) / 1000;
+        const peak = gain / Math.pow(freqs.length, 0.45);
+        env.gain.setValueAtTime(0.0001, startAt); env.gain.linearRampToValueAtTime(peak, startAt + atkSec);
+        env.gain.setTargetAtTime(0.0001, startAt + atkSec + 0.10, relSec * 0.34);
+        src.connect(env); env.connect(panner); panner.connect(dry); dry.connect(fgBus); panner.connect(wNode); wNode.connect(hallConv);
+        src.start(startAt); src.stop(startAt + atkSec + relSec + 1.2); activeSources.push(src);
+      });
+    }
+
+    function executeSignalOnDownbeat(sig) {
+      const pack = PACKS[curPack()];
+      const M = proportionalM(sig.count, 9);
+      const gainDb = M * 3.8;
+      const gainLin = 0.46 * Math.pow(10, gainDb / 20);
+
+      if (sig.type === 'agent_killed') {
+        duckMist(true);
+        calmBeatsSinceDistress = 0;
+        phaseMultiplier = sig.count === 1 ? 1.30 : (sig.count <= 4 ? 1.45 : 1.65);
+        setPhaseVisual(5);
+        const freqs = sig.count === 1 ? [196.00, 155.56] : (sig.count <= 4 ? [130.81, 196.00, 155.56] : [65.41, 98.00, 130.81, 155.56, 196.00]);
+        playFG(sig.count === 1 ? pack.swell : pack.gravity, freqs, { gain: gainLin, staggerMs: sig.count === 1 ? 110 : 38, atkSec: 0.14 + M * 0.14, relSec: 2.3 + M * 1.1, pan: sig.pan ?? -0.3, wet: 0.36 });
+        document.getElementById('cueReadout').textContent = `agent_killed (x=${sig.count} on Lub)`;
+        document.getElementById('magReadout').textContent = `M(${sig.count})=${M.toFixed(2)} (+${gainDb.toFixed(1)}dB)`;
+        logEvent('LUB FLUSH', `agent_killed [x=${sig.count}]`, sig.label, `1 unified gesture · Pulse ×${phaseMultiplier.toFixed(2)} (gradual recovery armed)`, 'c-error');
+      } else if (sig.type === 'escalate_human') {
+        duckMist(true);
+        calmBeatsSinceDistress = 0;
+        phaseMultiplier = 1.50;
+        setPhaseVisual(5);
+        playFG(pack.gravity, [65.41, 130.81, 146.83, 155.56, 196.00], { gain: 0.72, staggerMs: 40, atkSec: 0.28, relSec: 2.8, pan: sig.pan ?? -0.45, wet: 0.32 });
+        document.getElementById('cueReadout').textContent = 'escalate_human (Cm9 Horn)';
+        document.getElementById('magReadout').textContent = 'Mist Ducked -8 dB';
+        logEvent('LUB FLUSH', 'escalate_human', sig.label, 'Noble low Cm9 Horn + 1.50× Distress pulse', 'c-error');
+      } else if (sig.type === 'agent_completed') {
+        const freqs = sig.count >= 4 ? [130.81, 196.00, 293.66, 329.63] : [261.63, 329.63, 392.00, 493.88];
+        playFG(pack.fg, freqs, { gain: 0.56, staggerMs: 65, atkSec: 0.03, relSec: 2.5, pan: sig.pan ?? 0.3, wet: 0.45 });
+        if (activePhase !== 5) { phaseMultiplier = 1.04; setPhaseVisual(3); }
+        document.getElementById('cueReadout').textContent = `agent_completed (x=${sig.count})`;
+        logEvent('LUB FLUSH', `agent_completed [x=${sig.count}]`, sig.label, 'Luminous Cmaj9 completion clue', 'c-success');
+      }
+    }
+
+    function startMasterClock(initialPhase = 2, mult = 1.0) {
+      if (clockTimer) { clearTimeout(clockTimer); clockTimer = null; }
+      phaseMultiplier = mult;
+      setPhaseVisual(initialPhase);
+
+      function tickLub() {
+        if (activePhase === 0 || activePhase === 6) return;
+        const effMs = updateLockReadout();
+        const dubGap = Math.max(0.185, Math.min(0.31, (effMs / 1000) * 0.24));
+        const hbInt = activePhase === 5 ? 1.05 : (activePhase === 4 ? 0.68 : 0.78);
+        fireHeartbeatAudio(hbInt, dubGap);
+
+        // 1. Flush pending buffered signals on THIS Lub downbeat (Salience Priority + +1 Beat Staggering!)
+        const keys = Object.keys(pendingSignals);
+        if (keys.length > 0) {
+          keys.sort((a, b) => (PRIORITY_RANK[a] || 9) - (PRIORITY_RANK[b] || 9));
+          const winnerKey = keys[0];
+          const winner = { type: winnerKey, ...pendingSignals[winnerKey] };
+          delete pendingSignals[winnerKey];
+
+          // Defer secondary competing signals to +1 beat so chords NEVER clash!
+          keys.slice(1).forEach(secKey => {
+            deferredQueue.push({ type: secKey, ...pendingSignals[secKey], label: `${pendingSignals[secKey].label} (staggered +1 beat)` });
+            delete pendingSignals[secKey];
+          });
+          executeSignalOnDownbeat(winner);
+        } else if (deferredQueue.length > 0) {
+          executeSignalOnDownbeat(deferredQueue.shift());
+        } else if (activePhase === 5) {
+          // Gradual Physiological Recovery (ADR-002): after 2 calm beats, ease back to 1.0× Flow!
+          calmBeatsSinceDistress++;
+          if (calmBeatsSinceDistress >= 2) {
+            phaseMultiplier = 1.0 + (phaseMultiplier - 1.0) * 0.55;
+            if (phaseMultiplier <= 1.05) {
+              phaseMultiplier = 1.0;
+              duckMist(false);
+              setPhaseVisual(2);
+              logEvent('RECOVERY', 'Physiological Cooldown Complete', 'PulseEngine', 'Heartbeat eased smoothly back to 1.00× Flow', 'c-success');
+            } else {
+              updateLockReadout();
+            }
+          }
+        } else if (activePhase === 3) {
+          phaseMultiplier = 1.0;
+          setPhaseVisual(2);
+        }
+
+        const nextMs = updateLockReadout();
+        clockTimer = setTimeout(tickLub, nextMs);
+      }
+
+      tickLub();
+    }
+
+    function queueSignal(type, count = 1, label = 'swarm', pan = 0) {
+      ensureAudio();
+      if (activePhase === 0 || activePhase === 6) startMasterClock(2, 1.0);
+      if (!pendingSignals[type]) pendingSignals[type] = { count: 0, label, pan };
+      pendingSignals[type].count += count;
+      document.getElementById('cueReadout').textContent = `Buffered ${type} (x=${pendingSignals[type].count}) → next Lub`;
+    }
+
+    function triggerRitardandoComplete(label = 'fullyIdle=true') {
+      if (clockTimer) { clearTimeout(clockTimer); clockTimer = null; }
+      duckMist(false);
+      setPhaseVisual(6);
+      const { baseMs } = computeHarmonicBaseMs(curW());
+      playFG(PACKS[curPack()].swell, [130.81, 196.00, 293.66, 329.63], { gain: 0.55, staggerMs: 55, atkSec: 0.25, relSec: 2.8, wet: 0.48 });
+      fireHeartbeatAudio(0.70, 0.26);
+      scenarioTimers.push(setTimeout(() => fireHeartbeatAudio(0.42, 0.30), baseMs * 1.15));
+      scenarioTimers.push(setTimeout(() => {
+        fireHeartbeatAudio(0.18, 0.34);
+        scenarioTimers.push(setTimeout(() => setPhaseVisual(0), 950));
+      }, baseMs * 2.55));
+      logEvent('PHASE 6', 'Completed (Ritardando)', label, 'Final Cadd9 + slowing Heartbeat fading to Phase 0 Silence', 'c-success');
+    }
+
+    function logEvent(tag, title, src, detail, cls = 'c-primary') {
+      const box = document.getElementById('eventLog');
+      const row = document.createElement('div');
+      row.className = 'log-row';
+      row.innerHTML = `<div><span class="${cls}"><strong>[${tag}]</strong></span> ${title} <span class="muted">· ${src}</span></div><span class="muted">${detail}</span>`;
+      box.prepend(row);
+    }
+
+    function stopAll() {
+      scenarioTimers.forEach(t => clearTimeout(t)); scenarioTimers = [];
+      if (clockTimer) { clearTimeout(clockTimer); clockTimer = null; }
+      if (blockedTimer) { clearTimeout(blockedTimer); blockedTimer = null; }
+      pendingSignals = {}; deferredQueue = [];
+      document.getElementById('blockedBanner').classList.add('hidden');
+      duckMist(false);
+      phaseMultiplier = 1.0;
+      setPhaseVisual(0);
+      if (audioCtx && masterOut) {
+        masterOut.gain.setTargetAtTime(0.0001, audioCtx.currentTime, 0.14);
+        setTimeout(() => {
+          activeSources.forEach(s => { try { s.stop(); } catch (_) {} }); activeSources = [];
+          if (masterOut) masterOut.gain.setTargetAtTime(0.92, audioCtx.currentTime, 0.05);
+        }, 400);
+      }
+    }
+
+    function runCase(fn) {
+      stopAll();
+      setTimeout(() => { ensureAudio(); document.getElementById('eventLog').innerHTML = ''; fn(); }, 140);
+    }
+
+    // =========================================================================
+    // 4. THE 6 FOCUSED CASES
+    // =========================================================================
+    document.getElementById('btnCase1').addEventListener('click', () => runCase(() => {
+      startMasterClock(2, 1.0);
+      logEvent('PHASE 2', 'Calm Flow Started', SCOPE_CFG[curScope()].label, 'Routine ops dissolve into -32 dB distant mist only', 'c-success');
+      const notes = [130.81, 196.00, 261.63, 293.66, 329.63];
+      for (let i = 0; i < 15; i++) {
+        scenarioTimers.push(setTimeout(() => {
+          playMistDrift(notes[i % notes.length], (i % 2 === 0 ? -0.3 : 0.3));
+          logEvent('DISTANT MIST', i % 3 === 0 ? 'replace_file' : 'view_file', `file_${i + 1}.rs`, '86% wet / 820 Hz silk mist wash', 'muted');
+        }, 400 + i * 1100));
+      }
+      scenarioTimers.push(setTimeout(() => triggerRitardandoComplete('Calm session finished'), 17500));
+    }));
+
+    document.getElementById('btnCase2').addEventListener('click', () => runCase(() => {
+      startMasterClock(2, 1.0);
+      playMistDrift(196.00, 0.2);
+      scenarioTimers.push(setTimeout(() => queueSignal('agent_killed', 1, '1 worker killed', -0.3), 800));
+      scenarioTimers.push(setTimeout(() => queueSignal('agent_killed', 3, '3 workers killed', -0.3), 5600));
+      scenarioTimers.push(setTimeout(() => queueSignal('agent_killed', 9, '9 workers killed (M=1.00!)', -0.3), 10600));
+    }));
+
+    document.getElementById('btnCase3').addEventListener('click', () => runCase(() => {
+      startMasterClock(1, 0.95);
+      playFG(PACKS[curPack()].fg, [130.81, 196.00, 293.66], { gain: 0.56, staggerMs: 90, wet: 0.45 });
+      logEvent('PHASE 1', 'SessionStart', 'Awakening', '0.95× pulse + open fifth', 'c-primary');
+      scenarioTimers.push(setTimeout(() => { phaseMultiplier = 1.0; setPhaseVisual(2); playMistDrift(196.00, -0.2); playMistDrift(261.63, 0.25); }, 2500));
+      scenarioTimers.push(setTimeout(() => queueSignal('agent_completed', 2, 'Tests passed', 0.2), 5400));
+      scenarioTimers.push(setTimeout(() => triggerRitardandoComplete('Stop(NO_TOOL_CALL)'), 9200));
+    }));
+
+    document.getElementById('btnCase4').addEventListener('click', () => runCase(() => {
+      startMasterClock(2, 1.0);
+      playMistDrift(261.63, 0.3);
+      scenarioTimers.push(setTimeout(() => {
+        duckMist(true); phaseMultiplier = 0.75; setPhaseVisual(4);
+        blockedWaitSec = 4; document.getElementById('blockedBanner').classList.remove('hidden');
+        function remind() {
+          document.getElementById('backoffBadge').textContent = `Next: ${blockedWaitSec}s`;
+          playFG(PACKS[curPack()].fg, [196.00, 261.63, 293.66, 392.00], { gain: 0.54, staggerMs: 75, pan: -0.35, wet: 0.46 });
+          logEvent('PHASE 4', 'Blocked (Gsus4)', 'worker-4', `Patient 0.75× pulse · exponential backoff ${blockedWaitSec}s`, 'c-warning');
+          const waitMs = blockedWaitSec * 1000; blockedWaitSec = Math.min(32, blockedWaitSec * 2);
+          blockedTimer = setTimeout(remind, waitMs);
+        }
+        remind();
+      }, 1500));
+    }));
+
+    document.getElementById('btnCase5').addEventListener('click', () => runCase(() => {
+      startMasterClock(2, 1.0);
+      playMistDrift(196.00, 0.35);
+      scenarioTimers.push(setTimeout(() => queueSignal('escalate_human', 1, 'git push --force', -0.45), 1400));
+      scenarioTimers.push(setTimeout(() => playMistDrift(261.63, 0.4), 3200));
+    }));
+
+    document.getElementById('btnCase6').addEventListener('click', () => runCase(() => {
+      applyScope('multi_swarm');
+      startMasterClock(2, 1.0);
+      playMistDrift(130.81, -0.35); playMistDrift(196.00, 0.35);
+      logEvent('MULTI-SWARM', 'Set of 3 Swarms Active', '48 Hz Hall Bass', 'Swarm A finishes + Swarm C kills 5 in the SAME Window W...', 'c-primary');
+      scenarioTimers.push(setTimeout(() => {
+        queueSignal('agent_completed', 4, 'Swarm A (4/4 done)', -0.4);
+        queueSignal('agent_killed', 5, 'Swarm C (5 killed!)', 0.45);
+      }, 1400));
+    }));
+
+    // =========================================================================
+    // 5. CONTROLS & WIRING
+    // =========================================================================
+    function applyScope(scopeId) {
+      document.getElementById('scopeSelect').value = scopeId;
+      const w = SCOPE_CFG[scopeId].defaultW;
+      document.getElementById('winSlider').value = w;
+      document.getElementById('winVal').textContent = `${w} ms`;
+      updateLockReadout();
+    }
+
+    document.getElementById('scopeSelect').addEventListener('change', e => applyScope(e.target.value));
+    document.getElementById('packSelect').addEventListener('change', () => syncMixers());
+    document.getElementById('winSlider').addEventListener('input', e => {
+      document.getElementById('winVal').textContent = `${e.target.value} ms`;
+      updateLockReadout();
+    });
+    document.getElementById('hbSlider').addEventListener('input', e => { document.getElementById('hbVal').textContent = `${e.target.value}%`; syncMixers(); });
+    document.getElementById('fgSlider').addEventListener('input', e => { document.getElementById('fgVal').textContent = `${e.target.value}%`; syncMixers(); });
+    document.getElementById('mistSlider').addEventListener('input', e => {
+      const v = Number(e.target.value);
+      document.getElementById('mistVal').textContent = v === 0 ? '0% (OFF)' : `${v}% (-32dB)`;
+      syncMixers();
+    });
+
+    document.querySelectorAll('[data-kill]').forEach(btn => {
+      btn.addEventListener('click', () => queueSignal('agent_killed', Number(btn.getAttribute('data-kill')), 'manual burst', -0.3));
+    });
+
+    document.getElementById('approveBtn').addEventListener('click', () => {
+      if (blockedTimer) { clearTimeout(blockedTimer); blockedTimer = null; }
+      document.getElementById('blockedBanner').classList.add('hidden');
+      triggerRitardandoComplete('User Approved Safe Branch');
+    });
+    document.getElementById('denyBtn').addEventListener('click', () => {
+      if (blockedTimer) { clearTimeout(blockedTimer); blockedTimer = null; }
+      document.getElementById('blockedBanner').classList.add('hidden');
+      playFG(PACKS[curPack()].swell, [146.83, 174.61, 220.00], { gain: 0.50, staggerMs: 70, wet: 0.48 });
+      triggerRitardandoComplete('User Denied');
+    });
+
+    document.getElementById('stopBtn').addEventListener('click', stopAll);
+    document.getElementById('clearLogBtn').addEventListener('click', () => { document.getElementById('eventLog').innerHTML = ''; });
+
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const t = btn.getAttribute('data-tab');
+        document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+        document.getElementById(`tab-${t}`).classList.remove('hidden');
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('primary', b === btn));
+      });
+    });
+
+    updateLockReadout();
+  </script>
+</body>
+</html>

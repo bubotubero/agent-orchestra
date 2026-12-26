@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://bubotubero.github.io/agent-orchestra/schemas/orchestra-signal.schema.json",
+  "title": "OrchestraSignal",
+  "description": "Harness-agnostic semantic signal emitted by integrations/ and consumed by engine/.",
+  "type": "object",
+  "required": ["schema_version", "t_ms", "scope", "scope_id", "source_id", "salience", "signal_type"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": { "type": "string", "const": "1.0" },
+    "t_ms": { "type": "integer", "minimum": 0, "description": "Monotonic timestamp in milliseconds." },
+    "scope": { "type": "string", "enum": ["single", "swarm", "multi_swarm"] },
+    "scope_id": { "type": "string", "minLength": 1, "description": "Project, swarm, or session identifier." },
+    "source_id": { "type": "string", "minLength": 1, "description": "Emitting agent/worker identifier." },
+    "salience": { "type": "string", "enum": ["foreground_key", "distant_mist"] },
+    "signal_type": {
+      "type": "string",
+      "enum": [
+        "startup",
+        "agent_completed",
+        "agent_killed",
+        "escalate_human",
+        "blocked",
+        "budget_critical",
+        "routine_mist"
+      ]
+    },
+    "count": { "type": "integer", "minimum": 1, "default": 1, "description": "Pre-batched count (e.g. kill_all terminating 9 agents)." },
+    "pan_hint": { "type": "number", "minimum": -1.0, "maximum": 1.0, "default": 0.0 },
+    "scope_idle": { "type": "boolean", "default": false, "description": "True when all actors in scope are now idle (triggers Phase 6 ritardando)." },
+    "reason": { "type": "string", "maxLength": 240, "description": "Optional human-readable label for optional IDE side-panel mixer." }
+  }
+}

@@ -1,0 +1,4 @@
+{"schema_version":"1.0","t_ms":0,"scope":"swarm","scope_id":"swarm-deploy","source_id":"worker-y","salience":"distant_mist","signal_type":"routine_mist","pan_hint":0.4,"reason":"view_file src/router.rs"}
+{"schema_version":"1.0","t_ms":1200,"scope":"swarm","scope_id":"swarm-deploy","source_id":"worker-x","salience":"foreground_key","signal_type":"escalate_human","pan_hint":-0.5,"reason":"git push --force origin main"}
+{"schema_version":"1.0","t_ms":2600,"scope":"swarm","scope_id":"swarm-deploy","source_id":"worker-x","salience":"foreground_key","signal_type":"blocked","pan_hint":-0.5,"reason":"PreToolUse(ask): awaiting user approval"}
+{"schema_version":"1.0","t_ms":7200,"scope":"swarm","scope_id":"swarm-deploy","source_id":"worker-x","salience":"foreground_key","signal_type":"agent_completed","scope_idle":true,"pan_hint":-0.5,"reason":"User approved safe branch"}

@@ -1,0 +1,5 @@
+{"schema_version":"1.0","t_ms":0,"scope":"swarm","scope_id":"swarm-auth","source_id":"coordinator","salience":"foreground_key","signal_type":"startup","count":9,"reason":"Spawned 9 swarm workers"}
+{"schema_version":"1.0","t_ms":1400,"scope":"swarm","scope_id":"swarm-auth","source_id":"worker-1","salience":"distant_mist","signal_type":"routine_mist","reason":"view_file api/auth.rs"}
+{"schema_version":"1.0","t_ms":2500,"scope":"swarm","scope_id":"swarm-auth","source_id":"worker-1","salience":"foreground_key","signal_type":"agent_killed","count":1,"pan_hint":-0.3,"reason":"kill 1 worker (M=0.30)"}
+{"schema_version":"1.0","t_ms":6000,"scope":"swarm","scope_id":"swarm-auth","source_id":"coordinator","salience":"foreground_key","signal_type":"agent_killed","count":3,"pan_hint":-0.3,"reason":"kill 3 workers in window W (M=0.60)"}
+{"schema_version":"1.0","t_ms":10500,"scope":"swarm","scope_id":"swarm-auth","source_id":"coordinator","salience":"foreground_key","signal_type":"agent_killed","count":9,"pan_hint":-0.3,"reason":"kill_all 9 workers in window W (M=1.00 -> ONE deep gesture)"}
