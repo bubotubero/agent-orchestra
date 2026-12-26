@@ -33,6 +33,12 @@ We adopt a **Two-Tier Scale-Invariant Acoustic Architecture** anchored to a deco
    - An `80 Hz` stereo high-pass filter on Bed + Foreground keeps the Heartbeat's low-end thump pristine, followed by a `-1 dBFS` (`0.891`) soft-knee limiter.
    - Parallel `EmitHaptic` cues accompany downbeats and foreground state shifts.
 
+## Alternatives Considered & Rejected
+
+- **Uniform-Coalescing Plucks at 40+ Agents:** Keeping discrete plucks or individual mist voices per routine event saturates polyphony, creates rhythmic chatter, and fatigues listeners within minutes.
+- **Shared Master Dynamics Compressor:** Placing a bus compressor across Bed, Heartbeat, and Foreground caused holding cues to audibly pump and lower other active layers. Replaced with independent bus headroom, `80 Hz` HPF, `-3 dB` transient bed ducking on `Fail`/`Escalate` only, and a `-1 dBFS` soft-knee limiter.
+- **Continuous Holding Drone:** Sustained drones during long human approval waits became intrusive and fatiguing. Replaced with a zero-drone `F4` (`sus4`) double-tick strictly on `beat_index % 4 == 0` that resolves downward (`F4 → E4`) on approval.
+
 ## Consequences
 
 - 40+ concurrent agents sound as calm, spacious, and legible as 4 agents, with zero clipping or voice-count inflation.
