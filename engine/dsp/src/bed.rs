@@ -7,10 +7,10 @@
 use crate::biquad::{Biquad, FilterKind};
 use std::f32::consts::TAU;
 
-pub const BED_VOICE_COUNT: usize = 3;
-const DEFAULT_BED_FREQS: [f32; BED_VOICE_COUNT] = [130.81, 196.00, 293.66];
-const LFO_RATES_HZ: [f32; BED_VOICE_COUNT] = [0.11, 0.17, 0.23];
-const VOICE_PANS: [(f32, f32); BED_VOICE_COUNT] = [(0.78, 0.62), (0.707, 0.707), (0.62, 0.78)];
+pub const BED_VOICE_COUNT: usize = 2;
+const DEFAULT_BED_FREQS: [f32; BED_VOICE_COUNT] = [130.81, 196.00];
+const LFO_RATES_HZ: [f32; BED_VOICE_COUNT] = [0.11, 0.17];
+const VOICE_PANS: [(f32, f32); BED_VOICE_COUNT] = [(0.76, 0.65), (0.65, 0.76)];
 
 pub struct SwarmBedEngine {
     sample_rate: f32,
@@ -35,7 +35,7 @@ impl SwarmBedEngine {
             sample_rate,
             freqs_hz: DEFAULT_BED_FREQS,
             phases: [0.0; BED_VOICE_COUNT],
-            lfo_phases: [0.0, 2.1, 4.2],
+            lfo_phases: [0.0, 2.4],
             gain_cur: 0.0,
             gain_target: 0.0,
             gain_step: 0.0,
@@ -73,7 +73,7 @@ impl SwarmBedEngine {
         self.gain_target = if active { gain.clamp(0.0, 0.45) } else { 0.0 };
         self.gain_step = (self.gain_target - self.gain_cur) / steps;
 
-        self.filter_target = filter_hz.clamp(350.0, 2200.0);
+        self.filter_target = filter_hz.clamp(350.0, 1600.0);
         self.filter_step = (self.filter_target - self.filter_cur) / steps;
     }
 
@@ -128,8 +128,7 @@ impl SwarmBedEngine {
         for i in 0..BED_VOICE_COUNT {
             let phase = self.phases[i];
             let lfo = self.lfo_phases[i].sin();
-            // Warm fundamental + gentle 2nd harmonic shimmer
-            let sample = (phase.sin() * 0.78 + (phase * 2.0).sin() * 0.22) * (0.90 + 0.10 * lfo);
+            let sample = (phase.sin() * 0.84 + (phase * 2.0).sin() * 0.16) * (0.90 + 0.10 * lfo);
 
             let (pan_l, pan_r) = VOICE_PANS[i];
             sum_l += sample * pan_l;
@@ -139,8 +138,8 @@ impl SwarmBedEngine {
             self.lfo_phases[i] = (self.lfo_phases[i] + TAU * LFO_RATES_HZ[i] * inv_sr) % TAU;
         }
 
-        // Normalize 3 voices softly into calibrated ambient headroom
-        let scale = (self.gain_cur * duck_gain) * 0.14;
+        // Distant hall-level silk attenuation (~ -32 dB) — never a dry hum
+        let scale = (self.gain_cur * duck_gain) * 0.045;
         let out_l = self.lpf_l.process(sum_l * scale);
         let out_r = self.lpf_r.process(sum_r * scale);
         (out_l, out_r)
