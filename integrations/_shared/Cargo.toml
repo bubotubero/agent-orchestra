@@ -1,0 +1,15 @@
+[package]
+name = "orchestra-hook"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Sub-2ms loopback hook emitter mapping AI harness lifecycle events (starting with Antigravity P0) into canonical OrchestraSignals."
+
+[dependencies]
+orchestra-protocol = { path = "../../protocol/rust" }
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+orchestra-daemon = { path = "../../engine/daemon" }

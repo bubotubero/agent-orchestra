@@ -5,6 +5,7 @@ members = [
     "engine/core",
     "engine/dsp",
     "engine/daemon",
+    "integrations/_shared",
 ]
 
 [workspace.package]
