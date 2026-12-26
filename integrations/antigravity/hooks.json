@@ -4,14 +4,14 @@
     "SessionStart": [
       {
         "type": "command",
-        "command": "orchestra-hook --harness antigravity --event SessionStart",
+        "command": "./bin/orchestra-hook.sh --harness antigravity --event SessionStart",
         "timeout": 5
       }
     ],
     "PreInvocation": [
       {
         "type": "command",
-        "command": "orchestra-hook --harness antigravity --event PreInvocation",
+        "command": "./bin/orchestra-hook.sh --harness antigravity --event PreInvocation",
         "timeout": 5
       }
     ],
@@ -21,7 +21,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "orchestra-hook --harness antigravity --event PreToolUse",
+            "command": "./bin/orchestra-hook.sh --harness antigravity --event PreToolUse",
             "timeout": 5
           }
         ]
@@ -33,7 +33,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "orchestra-hook --harness antigravity --event PostToolUse",
+            "command": "./bin/orchestra-hook.sh --harness antigravity --event PostToolUse",
             "timeout": 5
           }
         ]
@@ -42,7 +42,7 @@
     "Stop": [
       {
         "type": "command",
-        "command": "orchestra-hook --harness antigravity --event Stop",
+        "command": "./bin/orchestra-hook.sh --harness antigravity --event Stop",
         "timeout": 5
       }
     ]
