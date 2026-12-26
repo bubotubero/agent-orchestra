@@ -62,7 +62,7 @@ The **Sound Engine** (`engine/`) has **zero knowledge** of Antigravity, IDEs, sh
 
 | Integration | Priority | Mechanism | Status |
 | :--- | :---: | :--- | :--- |
-| **Antigravity** | **P0** | Native plugin (`plugin.json`, `hooks.json`, `mcp_config.json`, `harness.toml`) | Scaffold & Contract Ready |
+| **Antigravity** | **P0** | Native plugin (`plugin.json`, `hooks.json`, `mcp_config.json`, `harness.toml`) | Ready (`v0.1.0`) |
 | **Claude Code** | **P1** | `PreToolUse` / `PostToolUse` / `SubagentStop` hook adapter | Spec & Adapter Layout |
 | **Gemini CLI** | **P1** | Extension lifecycle hook adapter | Spec & Adapter Layout |
 | **VS Code / Cursor** | **P2** | Status-bar mixer & webview telemetry bridge | Spec & Adapter Layout |
@@ -71,33 +71,22 @@ The **Sound Engine** (`engine/`) has **zero knowledge** of Antigravity, IDEs, sh
 
 ---
 
-## Quick Start
+## Install & Quick Start
 
-### 1. Audition Live in Your Browser (Zero Setup)
-Launch the interactive Web Audio sandbox and portal directly on GitHub Pages:
-
-**[https://bubotubero.github.io/agent-orchestra/](https://bubotubero.github.io/agent-orchestra/)**
-
-### 2. Build & Verify the Engine Locally
-Requires [Rust](https://rustup.rs/) (Edition 2024) and Python 3.11+ for contract verification:
+### Install in Antigravity *(No Rust Required)*
+Prebuilt cross-platform binaries (`macOS`, `Windows`, `Linux`) auto-download and start the audio daemon on first run ([ADR-008](./decisions/ADR-008-one-command-install-and-distribution.md)):
 
 ```bash
 git clone https://github.com/bubotubero/agent-orchestra.git
-cd agent-orchestra
-
-# Run deterministic protocol & engine core tests
-cargo test --workspace
-
-# Validate all schemas, soundpack comfort bounds, AGENTS.md budgets, and engine purity
-python3 scripts/verify_repo.py
+agy plugin install ./agent-orchestra/integrations/antigravity
 ```
 
-### 3. One-Command Plugin Install *(Shipping in Phase 3)*
-End users will never need a Rust toolchain or manual daemon setup ([ADR-008](./decisions/ADR-008-one-command-install-and-distribution.md)). Prebuilt cross-platform binaries (`macOS`, `Windows`, `Linux`) auto-bootstrap on first run:
+### Try Live in Your Browser *(Zero Setup)*
+Open the interactive multi-agent swarm demo directly on GitHub Pages: **[bubotubero.github.io/agent-orchestra](https://bubotubero.github.io/agent-orchestra/)**
 
+### Build & Test from Source *(Contributors)*
 ```bash
-# Planned 1-command installation via Antigravity plugin registry
-agy plugin install agent-orchestra
+cargo test --workspace && python3 scripts/verify_repo.py
 ```
 
 ---
@@ -144,10 +133,10 @@ agent-orchestra/
   - 8 ADRs, 6 normative specs, 5 JSON Schemas, 3 reference soundpacks, and live GitHub Pages Sandbox v4.1.
 - [x] **Phase 1 — `orchestra-protocol` & Pure `engine/core`** ([PR #1](https://github.com/bubotubero/agent-orchestra/pull/1))
   - Zero-dependency deterministic `EngineCore`, harmonic-locked Heartbeat, proportional `M(x)` windowing, voice-leading, and golden trace verification.
-- [ ] **Phase 2 — `engine/dsp` & `engine/daemon`** *(In Progress)*
+- [x] **Phase 2 — `engine/dsp` & `engine/daemon`** ([PR #4](https://github.com/bubotubero/agent-orchestra/pull/4))
   - 48 kHz stereo physical-modeling synthesizer, 3.4 s Concert Hall reverb, comfort/determinism test suite, and `127.0.0.1:19420` loopback daemon.
-- [ ] **Phase 3 — Antigravity P0 Plugin & One-Command Release**
-  - Prebuilt cross-platform binaries, auto-bootstrap shim, `orchestra-hook`, live MCP mixer controls, and GitHub Releases distribution.
+- [x] **Phase 3 — Antigravity P0 Plugin & One-Command Release** ([PR #5](https://github.com/bubotubero/agent-orchestra/pull/5))
+  - Prebuilt cross-platform binaries, auto-bootstrap shim, `orchestra-hook`, and GitHub Releases distribution.
 - [ ] **Phase 4 — Multi-Harness Ecosystem**
   - Adapters for Claude Code, Gemini CLI, VS Code / Cursor, and JetBrains IDEs.
 
