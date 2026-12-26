@@ -5,8 +5,8 @@
 use orchestra_core::EngineCore;
 use orchestra_dsp::{DEFAULT_SAMPLE_RATE, DspRenderer, LayerMixerLevels};
 use orchestra_protocol::{
-    HarnessManifest, HoldingKind, LifecyclePhase, OrchestraSignal, Salience, Scope, SignalType,
-    SoundpackManifest,
+    HarnessManifest, HoldingKind, LifecyclePhase, OrchestraSignal, Salience, ScaleMode, Scope,
+    SignalType, SoundpackManifest,
 };
 use serde::{Deserialize, Serialize};
 use std::io::{BufRead, BufReader, Read, Write};
@@ -26,6 +26,10 @@ pub const EMBEDDED_CHAMBER_SOUNDPACK: &str =
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DaemonStatus {
     pub scope: Scope,
+    pub scale_mode: ScaleMode,
+    pub agent_count: u32,
+    pub holding_count: usize,
+    pub norm_density: f32,
     pub phase: u8,
     pub holding: HoldingKind,
     pub effective_bpm: f32,
@@ -41,6 +45,9 @@ pub enum ControlCommand {
     SetScope {
         scope: Scope,
         window_ms: Option<u32>,
+    },
+    SetAgentCount {
+        count: u32,
     },
     SetWindow {
         window_ms: u32,
@@ -68,13 +75,17 @@ impl SharedState {
     fn status(&self) -> DaemonStatus {
         DaemonStatus {
             scope: self.core.pulse.scope,
+            scale_mode: self.core.pulse.scale_mode,
+            agent_count: self.core.pulse.agent_count,
+            holding_count: self.core.holding_count(),
+            norm_density: (self.core.pulse.norm_density * 1000.0).round() / 1000.0,
             phase: self.core.pulse.phase.as_u8(),
             holding: self.core.pulse.holding,
             effective_bpm: (self.core.pulse.effective_bpm() * 10.0).round() / 10.0,
             window_ms: self.core.pulse.window_ms,
             soundpack_id: self.core.soundpack.id.clone(),
             focused_scope_id: self.core.focused_scope_id.clone(),
-            active_voices: self.dsp.active_voice_count(),
+            active_voices: self.dsp.total_voice_count(),
         }
     }
 }
@@ -353,6 +364,9 @@ fn apply_control(state: &mut SharedState, cmd: ControlCommand) -> Result<DaemonS
         ControlCommand::SetScope { scope, window_ms } => {
             state.core.pulse.set_scope(scope, window_ms);
         }
+        ControlCommand::SetAgentCount { count } => {
+            state.core.set_agent_count(count);
+        }
         ControlCommand::SetWindow { window_ms } => {
             state.core.pulse.set_window_ms(window_ms);
         }
@@ -385,6 +399,7 @@ fn apply_control(state: &mut SharedState, cmd: ControlCommand) -> Result<DaemonS
             if state.core.pulse.phase == LifecyclePhase::Distress
                 || state.core.pulse.phase == LifecyclePhase::Blocked
                 || state.core.pulse.holding != HoldingKind::None
+                || state.core.holding_count() > 0
             {
                 let scope = state.core.pulse.scope;
                 state.core.ingest(OrchestraSignal {
@@ -392,7 +407,7 @@ fn apply_control(state: &mut SharedState, cmd: ControlCommand) -> Result<DaemonS
                     t_ms: 0,
                     scope,
                     scope_id: "control".to_string(),
-                    source_id: "daemon-control".to_string(),
+                    source_id: "all".to_string(),
                     salience: Salience::ForegroundKey,
                     signal_type: SignalType::AttentionResolved,
                     count: 1,

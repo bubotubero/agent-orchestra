@@ -12,16 +12,17 @@ pub mod window;
 
 use crate::adapter::adapt_gesture;
 use crate::harmony::{
-    SymbolicGesture, count_common_tone_ties, mist_pitch_for_seq, resolve_builtin_voicing,
-    resolve_custom_intent, transpose_hz,
+    BED_VOICES_HZ, COMPLETE_CADD9_HZ, HOLD_HINT_F4_HZ, HOLD_MULTI_C5_HZ, SymbolicGesture,
+    count_common_tone_ties, mist_pitch_for_seq, resolve_builtin_voicing, resolve_custom_intent,
+    transpose_hz,
 };
 use crate::pulse::PulseEngine;
 use crate::window::{AccumulatedEvent, WindowAccumulator, proportional_magnitude};
 use orchestra_protocol::{
-    CustomSignalIntent, HarnessManifest, HoldingKind, LifecyclePhase, OrchestraSignal,
-    ProtocolError, RenderCommand, Salience, Scope, SignalType, SoundpackManifest,
+    CustomSignalIntent, HapticCue, HarnessManifest, HoldingKind, LifecyclePhase, OrchestraSignal,
+    ProtocolError, RenderCommand, Salience, ScaleMode, Scope, SignalType, SoundpackManifest,
 };
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Universal 1-method trait implemented by every audio renderer (`kira+fundsp`,
 /// WebAudio WASM, future MIDI/OSC, and deterministic test verifiers).
@@ -48,6 +49,9 @@ pub struct EngineCore {
     custom_signals: BTreeMap<String, CustomSignalIntent>,
     workspace_overlays: BTreeMap<String, WorkspaceOverlay>,
     pending_mist: Vec<(String, f32)>,
+    holding_agents: BTreeSet<String>,
+    routine_count_in_window: u32,
+    bed_active: bool,
     prev_chord_freqs: Vec<f32>,
     mist_ducked: bool,
     active_holding: HoldingKind,
@@ -67,12 +71,20 @@ impl EngineCore {
             custom_signals: BTreeMap::new(),
             workspace_overlays: BTreeMap::new(),
             pending_mist: Vec::new(),
+            holding_agents: BTreeSet::new(),
+            routine_count_in_window: 0,
+            bed_active: false,
             prev_chord_freqs: Vec::new(),
             mist_ducked: false,
             active_holding: HoldingKind::None,
             seq_id: 0,
             active_scope_id: "default".to_string(),
         })
+    }
+
+    /// Number of agents currently paused at a human approval or escalation gate.
+    pub fn holding_count(&self) -> usize {
+        self.holding_agents.len()
     }
 
     /// Handshake registration for a harness manifest (`POST /v1/register`).
@@ -94,6 +106,11 @@ impl EngineCore {
         self.focused_scope_id = scope_id;
     }
 
+    /// Updates active agent count and adapts telemetry coalescing window `w` & `ScaleMode`.
+    pub fn set_agent_count(&mut self, count: u32) {
+        self.pulse.set_agent_count(count);
+    }
+
     /// Swaps the active Soundpack fluidly at runtime.
     pub fn set_soundpack(&mut self, soundpack: SoundpackManifest) -> Result<(), ProtocolError> {
         soundpack.validate()?;
@@ -101,7 +118,7 @@ impl EngineCore {
         Ok(())
     }
 
-    /// Ingests one canonical `OrchestraSignal` into the accumulator or Distant Mist queue.
+    /// Ingests one canonical `OrchestraSignal` into the accumulator or Two-Tier Swarm Bed.
     pub fn ingest(&mut self, signal: OrchestraSignal) {
         self.active_scope_id = signal.scope_id.clone();
 
@@ -112,6 +129,10 @@ impl EngineCore {
                 .get(&signal.scope_id)
                 .and_then(|o| o.window_ms);
             self.pulse.set_scope(signal.scope, overlay_w);
+        }
+
+        if signal.signal_type == SignalType::Startup && signal.count > 1 {
+            self.pulse.set_agent_count(signal.count);
         }
 
         // Focus isolation: unfocused scopes dim silently into Distant Mist!
@@ -137,18 +158,59 @@ impl EngineCore {
         if effective_salience == Salience::DistantMist
             || signal.signal_type == SignalType::RoutineMist
         {
+            self.routine_count_in_window = self
+                .routine_count_in_window
+                .saturating_add(signal.count.max(1));
+
             let mist_allowed = self
                 .workspace_overlays
                 .get(&signal.scope_id)
                 .and_then(|o| o.mist_enabled)
                 .unwrap_or(true);
-            if mist_allowed {
+            // Solo & Chamber retain soft articulated plucks; MultiTeam dissolves fully into SwarmBed.
+            if mist_allowed && self.pulse.scale_mode != ScaleMode::MultiTeam {
                 self.pending_mist.push((signal.scope_id, signal.pan_hint));
             }
             if self.pulse.phase == LifecyclePhase::Dormant {
                 self.pulse.enter_phase(LifecyclePhase::Flow, None, signal.t_ms);
             }
             return;
+        }
+
+        // Track holding_agents set immediately so Resolve stops 4th-beat hints with zero leak.
+        match &signal.signal_type {
+            SignalType::Blocked => {
+                self.holding_agents.insert(signal.source_id.clone());
+            }
+            SignalType::EscalateHuman => {
+                self.holding_agents.insert(signal.source_id.clone());
+            }
+            SignalType::AttentionResolved => {
+                let removed = self.holding_agents.remove(&signal.source_id);
+                if !removed
+                    && (signal.source_id == "all"
+                        || signal.source_id == "default"
+                        || self.holding_agents.len() <= 1)
+                {
+                    self.holding_agents.clear();
+                }
+                if self.holding_agents.is_empty() {
+                    self.pulse.holding = HoldingKind::None;
+                    self.active_holding = HoldingKind::None;
+                    self.pulse.holding_beats = 0;
+                    self.pulse.next_blocked_reminder_ms = None;
+                } else {
+                    // Other agents are still holding; stay in holding state without emitting F4->E4 yet.
+                    return;
+                }
+            }
+            SignalType::AgentCompleted if signal.scope_idle => {
+                self.holding_agents.clear();
+                self.pulse.holding = HoldingKind::None;
+                self.active_holding = HoldingKind::None;
+                self.pulse.holding_beats = 0;
+            }
+            _ => {}
         }
 
         if self.pulse.phase == LifecyclePhase::Dormant {
@@ -174,7 +236,7 @@ impl EngineCore {
     pub fn tick(&mut self, now_ms: u64) -> Vec<RenderCommand> {
         let mut cmds = Vec::new();
 
-        // 1. Flush any queued Distant Mist notes (always softly blurred, zero interruption)
+        // 1. Flush any queued Distant Mist plucks (Solo / Chamber modes or unfocused scopes)
         for (scope_id, pan) in std::mem::take(&mut self.pending_mist) {
             self.seq_id += 1;
             let root = self.effective_root_midi(&scope_id);
@@ -184,8 +246,33 @@ impl EngineCore {
             });
         }
 
-        // 2. Check Phase 4 Blocked exponential backoff reminder (`4s -> 8s -> 16s -> 32s`)
-        if self.pulse.poll_blocked_reminder(now_ms) {
+        // 2. Decoupled Telemetry Window tick: fold routine density into SwarmBed + breathing BPM
+        if self.pulse.poll_telemetry_window(now_ms) {
+            let denom = (1.0 + (self.pulse.agent_count.max(1) * 4) as f32).ln();
+            let norm_density = if denom > 0.0 {
+                ((1.0 + self.routine_count_in_window as f32).ln() / denom).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            self.pulse.update_telemetry_density(norm_density);
+            self.routine_count_in_window = 0;
+
+            let root = self.effective_root_midi(&self.active_scope_id);
+            let bed_freqs = transpose_hz(&BED_VOICES_HZ, root);
+            if self.pulse.scale_mode != ScaleMode::Solo || self.bed_active {
+                self.bed_active = true;
+                cmds.push(RenderCommand::UpdateSwarmBed {
+                    active: true,
+                    freqs_hz: bed_freqs,
+                    filter_hz: (450.0 + norm_density * 1350.0).round(),
+                    gain: ((0.18 + norm_density * 0.22) * 1000.0).round() / 1000.0,
+                    ramp_ms: self.pulse.window_ms as f32,
+                });
+            }
+        }
+
+        // 3. Check Phase 4 Blocked exponential backoff reminder (`4s -> 8s -> 16s -> 32s`)
+        if self.pulse.poll_blocked_reminder(now_ms) && !self.holding_agents.is_empty() {
             let (slot, freqs) = resolve_builtin_voicing(&SignalType::Blocked, 1, self.root_midi);
             self.seq_id += 1;
             let gesture = SymbolicGesture {
@@ -200,7 +287,7 @@ impl EngineCore {
             cmds.push(adapt_gesture(&gesture, &self.soundpack, self.seq_id));
         }
 
-        // 3. Fire Heartbeat `Lub` downbeat + flush accumulated Window `W` event
+        // 4. Fire Heartbeat `Lub` downbeat + flush accumulated Window `W` event
         if let Some(due_ms) = self.pulse.next_beat_ms
             && now_ms >= due_ms
         {
@@ -230,29 +317,42 @@ impl EngineCore {
                     dub_gap_ms,
                     intensity,
                 });
+                cmds.push(RenderCommand::EmitHaptic {
+                    cue: HapticCue::SoftThud,
+                });
             }
-            if emit_holding_tint {
+            if emit_holding_tint && !self.holding_agents.is_empty() {
                 let root = self.effective_root_midi(&self.active_scope_id);
+                let holding_count = self.holding_agents.len();
+                let mut base_freqs = vec![HOLD_HINT_F4_HZ];
+                if holding_count > 1 {
+                    base_freqs.push(HOLD_MULTI_C5_HZ);
+                }
+                let freqs = transpose_hz(&base_freqs, root);
                 let cycle_lift_db =
-                    ((self.pulse.holding_beats / 4).saturating_sub(1) as f32 * 1.2).min(3.5);
-                let (freqs, base_db, lpf_hz) = match self.pulse.holding {
-                    HoldingKind::Escalation => {
-                        (transpose_hz(&[130.81, 196.00, 311.13], root), -21.0, 920.0)
-                    }
-                    _ => (transpose_hz(&[196.00, 261.63, 392.00], root), -23.0, 1200.0),
+                    ((self.pulse.holding_beats / 4).saturating_sub(1) as f32 * 0.8).min(2.4);
+                let (base_db, lpf_hz) = match self.pulse.holding {
+                    HoldingKind::Escalation => (-20.0, 1400.0),
+                    _ => (-22.0, 1250.0),
                 };
                 cmds.push(RenderCommand::PlayHoldingTint {
                     kind: self.pulse.holding,
                     freqs_hz: freqs,
                     gain_db: (base_db + cycle_lift_db).min(-18.0),
                     lpf_hz,
+                    double_tick: true,
+                    holding_count,
+                    beat_index: self.pulse.beat_index,
+                });
+                cmds.push(RenderCommand::EmitHaptic {
+                    cue: HapticCue::TactileDoubleFootprint,
                 });
             }
             if recovered && self.mist_ducked {
                 self.mist_ducked = false;
                 cmds.push(RenderCommand::SetMistDucking {
                     duck_db: 0.0,
-                    ramp_ms: 650.0,
+                    ramp_ms: 300.0,
                 });
             }
             if reached_dormant || self.pulse.phase != prev_phase {
@@ -290,85 +390,182 @@ impl EngineCore {
         let root = self.effective_root_midi(&ev.scope_id);
         let mag = proportional_magnitude(ev.count, 9);
 
-        let (slot, freqs, weight_bias, target_phase, distress_mult, is_distress) =
+        let (slot, freqs, weight_bias, target_phase, distress_mult, is_distress, haptic) =
             match &ev.signal_type {
                 SignalType::Custom(alias) => {
                     if let Some(intent) = self.custom_signals.get(alias) {
                         let (s, f) = resolve_custom_intent(intent, root);
                         let p = intent.base_phase.to_lifecycle_phase();
                         let d = p == LifecyclePhase::Distress;
-                        (s, f, intent.weight_bias, p, if d { Some(1.45) } else { None }, d)
+                        let h = if d {
+                            HapticCue::SharpTap
+                        } else {
+                            HapticCue::TactileFootprint
+                        };
+                        (
+                            s,
+                            f,
+                            intent.weight_bias,
+                            p,
+                            if d { Some(1.18) } else { None },
+                            d,
+                            h,
+                        )
                     } else {
                         return;
                     }
                 }
                 SignalType::Startup => {
                     let (s, f) = resolve_builtin_voicing(&ev.signal_type, ev.count, root);
-                    (s, f, 1.0, LifecyclePhase::Starting, None, false)
+                    if self.pulse.scale_mode != ScaleMode::Solo {
+                        self.bed_active = true;
+                        cmds.push(RenderCommand::UpdateSwarmBed {
+                            active: true,
+                            freqs_hz: transpose_hz(&BED_VOICES_HZ, root),
+                            filter_hz: 520.0,
+                            gain: 0.20,
+                            ramp_ms: 900.0,
+                        });
+                    }
+                    (
+                        s,
+                        f,
+                        1.0,
+                        LifecyclePhase::Starting,
+                        None,
+                        false,
+                        HapticCue::SoftThud,
+                    )
                 }
                 SignalType::AgentCompleted => {
-                    let (s, f) = resolve_builtin_voicing(&ev.signal_type, ev.count, root);
+                    let (s, f) = if ev.scope_idle {
+                        (
+                            orchestra_protocol::VoiceSlotKind::Milestone,
+                            transpose_hz(&COMPLETE_CADD9_HZ, root),
+                        )
+                    } else {
+                        resolve_builtin_voicing(&ev.signal_type, ev.count, root)
+                    };
                     let phase = if ev.scope_idle {
+                        if self.bed_active {
+                            self.bed_active = false;
+                            cmds.push(RenderCommand::UpdateSwarmBed {
+                                active: false,
+                                freqs_hz: transpose_hz(&BED_VOICES_HZ, root),
+                                filter_hz: 450.0,
+                                gain: 0.0,
+                                ramp_ms: 1800.0,
+                            });
+                        }
                         LifecyclePhase::Completed
                     } else {
                         LifecyclePhase::Milestone
                     };
-                    (s, f, 1.0, phase, None, false)
+                    (
+                        s,
+                        f,
+                        1.0,
+                        phase,
+                        None,
+                        false,
+                        HapticCue::TactileFootprint,
+                    )
                 }
                 SignalType::AgentKilled => {
                     let (s, f) = resolve_builtin_voicing(&ev.signal_type, ev.count, root);
                     let mult = if ev.count <= 1 {
-                        1.30
+                        1.10
                     } else if ev.count <= 4 {
-                        1.45
+                        1.18
                     } else {
-                        1.65
+                        1.28
                     };
-                    (s, f, 1.0, LifecyclePhase::Distress, Some(mult), true)
+                    (
+                        s,
+                        f,
+                        1.0,
+                        LifecyclePhase::Distress,
+                        Some(mult),
+                        true,
+                        HapticCue::SharpTap,
+                    )
                 }
                 SignalType::EscalateHuman => {
                     let (s, f) = resolve_builtin_voicing(&ev.signal_type, ev.count, root);
-                    (s, f, 1.0, LifecyclePhase::Distress, Some(1.50), true)
+                    (
+                        s,
+                        f,
+                        1.0,
+                        LifecyclePhase::Distress,
+                        Some(1.22),
+                        true,
+                        HapticCue::StrongDoubleThud,
+                    )
                 }
                 SignalType::BudgetCritical => {
                     let (s, f) = resolve_builtin_voicing(&ev.signal_type, ev.count, root);
-                    (s, f, 1.0, LifecyclePhase::Distress, Some(1.50), true)
+                    (
+                        s,
+                        f,
+                        1.0,
+                        LifecyclePhase::Distress,
+                        Some(1.22),
+                        true,
+                        HapticCue::StrongDoubleThud,
+                    )
                 }
                 SignalType::Blocked => {
                     let (s, f) = resolve_builtin_voicing(&ev.signal_type, ev.count, root);
-                    (s, f, 1.0, LifecyclePhase::Blocked, None, false)
+                    (
+                        s,
+                        f,
+                        1.0,
+                        LifecyclePhase::Blocked,
+                        None,
+                        false,
+                        HapticCue::TactileDoubleFootprint,
+                    )
                 }
                 SignalType::AttentionResolved => {
                     let (s, f) = resolve_builtin_voicing(&ev.signal_type, ev.count, root);
-                    (s, f, 1.0, LifecyclePhase::Flow, Some(1.0), false)
+                    (
+                        s,
+                        f,
+                        1.0,
+                        LifecyclePhase::Flow,
+                        Some(1.0),
+                        false,
+                        HapticCue::TactileFootprint,
+                    )
                 }
                 SignalType::RoutineMist => return,
             };
 
         let next_holding = match &ev.signal_type {
-            SignalType::Blocked => HoldingKind::Blocked,
-            SignalType::EscalateHuman => HoldingKind::Escalation,
-            SignalType::AttentionResolved => HoldingKind::None,
+            SignalType::Blocked if !self.holding_agents.is_empty() => HoldingKind::Blocked,
+            SignalType::EscalateHuman if !self.holding_agents.is_empty() => {
+                HoldingKind::Escalation
+            }
+            SignalType::AttentionResolved if self.holding_agents.is_empty() => HoldingKind::None,
             SignalType::AgentCompleted if ev.scope_idle => HoldingKind::None,
             _ => self.active_holding,
         };
 
-        let should_duck = is_distress || target_phase == LifecyclePhase::Blocked;
-        if should_duck && !self.mist_ducked {
+        // Duck ambient bed by -3 dB for 300 ms ONLY on Fail / Escalate (never on Holding!)
+        if is_distress {
             self.mist_ducked = true;
             cmds.push(RenderCommand::SetMistDucking {
-                duck_db: -8.0,
-                ramp_ms: 80.0,
+                duck_db: -3.0,
+                ramp_ms: 300.0,
             });
-        } else if !should_duck
-            && self.mist_ducked
+        } else if self.mist_ducked
             && (target_phase == LifecyclePhase::Completed
                 || ev.signal_type == SignalType::AttentionResolved)
         {
             self.mist_ducked = false;
             cmds.push(RenderCommand::SetMistDucking {
                 duck_db: 0.0,
-                ramp_ms: 450.0,
+                ramp_ms: 300.0,
             });
         }
 
@@ -403,5 +600,6 @@ impl EngineCore {
             is_distress,
         };
         cmds.push(adapt_gesture(&gesture, &self.soundpack, self.seq_id));
+        cmds.push(RenderCommand::EmitHaptic { cue: haptic });
     }
 }

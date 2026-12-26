@@ -222,9 +222,12 @@ fn holding_tint_stays_calm_and_decays_cleanly() {
 
     dsp.execute(RenderCommand::PlayHoldingTint {
         kind: orchestra_protocol::HoldingKind::Blocked,
-        freqs_hz: vec![196.00, 261.63, 392.00],
-        gain_db: -23.0,
-        lpf_hz: 1200.0,
+        freqs_hz: vec![349.23],
+        gain_db: -22.0,
+        lpf_hz: 1250.0,
+        double_tick: true,
+        holding_count: 1,
+        beat_index: 4,
     });
 
     // Render 1.5s of the rhythmic holding tint
@@ -253,4 +256,59 @@ fn holding_tint_stays_calm_and_decays_cleanly() {
         "holding tint must leave zero residual drone after decay, got {tail_db:.2} dB"
     );
 }
+
+#[test]
+fn swarm_bed_and_polyphony_cap_stay_clean_at_40_agents() {
+    let signals = load_trace("05-forty-agent-multi-team.jsonl");
+    let pack = load_soundpack("chamber-orchestra");
+    let mut core = EngineCore::new(pack.clone(), Scope::MultiSwarm).expect("valid core");
+    let mut dsp = DspRenderer::new(pack, DEFAULT_SAMPLE_RATE);
+
+    let max_t = signals.iter().map(|s| s.t_ms).max().unwrap_or(0) + 1_500;
+    let step_ms = 20u64;
+    let frames_per_step = ((DEFAULT_SAMPLE_RATE as u64 * step_ms) / 1000) as usize;
+    let mut pcm = Vec::with_capacity(((max_t / step_ms) as usize + 2) * frames_per_step * 2);
+    let mut chunk = vec![0.0f32; frames_per_step * 2];
+
+    let mut sig_idx = 0usize;
+    let mut now = 0u64;
+    let mut max_voices_seen = 0usize;
+    while now <= max_t {
+        while sig_idx < signals.len() && signals[sig_idx].t_ms <= now {
+            core.ingest(signals[sig_idx].clone());
+            sig_idx += 1;
+        }
+        core.tick_into(now, &mut dsp);
+        max_voices_seen = max_voices_seen.max(dsp.total_voice_count());
+        assert!(
+            dsp.total_voice_count() <= orchestra_dsp::MAX_TOTAL_VOICES,
+            "hard polyphony ceiling violated at {now}ms: {} > {}",
+            dsp.total_voice_count(),
+            orchestra_dsp::MAX_TOTAL_VOICES
+        );
+        dsp.render_interleaved(&mut chunk);
+        pcm.extend_from_slice(&chunk);
+        now += step_ms;
+    }
+
+    let (peak, max_click_accel, non_finite) = analyze_comfort(&pcm);
+    assert_eq!(non_finite, 0, "40-agent DSP output must be finite");
+    assert!(peak > 0.02, "expected audible 40-agent score, got peak={peak}");
+    assert!(peak <= 0.90, "peak must stay below -1 dBFS ceiling (<=0.90), got {peak}");
+    assert!(
+        max_click_accel < 0.015,
+        "40-agent score must remain click-free (<0.015), got {max_click_accel}"
+    );
+    assert!(max_voices_seen <= 8);
+
+    // Bit-exact determinism check on the 40-agent trace
+    let pcm_b = render_trace(
+        "05-forty-agent-multi-team.jsonl",
+        "chamber-orchestra",
+        Scope::MultiSwarm,
+        1_500,
+    );
+    assert_eq!(pcm, pcm_b, "40-agent SwarmBed render must be bit-exact deterministic");
+}
+
 
