@@ -221,7 +221,7 @@ impl EngineCore {
             let dub_gap_ms = self.pulse.dub_gap_ms();
             let body_hz = self.soundpack.heartbeat.body_hz_for_scope(self.pulse.scope);
 
-            let (emit_hb, reached_dormant, recovered) =
+            let (emit_hb, reached_dormant, recovered, emit_holding_tint) =
                 self.pulse.advance_beat(now_ms, had_distress);
 
             if emit_hb {
@@ -229,6 +229,21 @@ impl EngineCore {
                     body_hz,
                     dub_gap_ms,
                     intensity,
+                });
+            }
+            if emit_holding_tint {
+                let root = self.effective_root_midi(&self.active_scope_id);
+                let (freqs, gain_db, lpf_hz) = match self.pulse.holding {
+                    HoldingKind::Escalation => {
+                        (transpose_hz(&[130.81, 196.00, 311.13], root), -21.0, 920.0)
+                    }
+                    _ => (transpose_hz(&[196.00, 261.63, 392.00], root), -23.0, 1200.0),
+                };
+                cmds.push(RenderCommand::PlayHoldingTint {
+                    kind: self.pulse.holding,
+                    freqs_hz: freqs,
+                    gain_db,
+                    lpf_hz,
                 });
             }
             if recovered && self.mist_ducked {
@@ -360,44 +375,16 @@ impl EngineCore {
             && target_phase == LifecyclePhase::Milestone)
         {
             self.pulse.enter_phase(target_phase, distress_mult, now_ms);
+            if next_holding != self.active_holding {
+                self.pulse.holding_beats = 0;
+            }
             self.pulse.holding = next_holding;
+            self.active_holding = next_holding;
             cmds.push(RenderCommand::SetPhase {
                 scope_id: ev.scope_id,
                 phase: self.pulse.phase.as_u8(),
                 effective_bpm: (self.pulse.effective_bpm() * 10.0).round() / 10.0,
             });
-        }
-
-        if next_holding != self.active_holding {
-            self.active_holding = next_holding;
-            let breath_hz = (self.pulse.effective_bpm() / 120.0).clamp(0.15, 0.75);
-            let pedal_cmd = match next_holding {
-                HoldingKind::Blocked => RenderCommand::SetHoldingPedal {
-                    kind: HoldingKind::Blocked,
-                    freqs_hz: transpose_hz(&[196.00, 261.63], root), // G3 + C4 warm suspended 4th
-                    gain_db: -23.0,
-                    lpf_hz: 1100.0,
-                    breath_hz,
-                    ramp_ms: 450.0,
-                },
-                HoldingKind::Escalation => RenderCommand::SetHoldingPedal {
-                    kind: HoldingKind::Escalation,
-                    freqs_hz: transpose_hz(&[130.81, 196.00], root), // C3 + G3 warm gravity pedal
-                    gain_db: -21.0,
-                    lpf_hz: 950.0,
-                    breath_hz,
-                    ramp_ms: 350.0,
-                },
-                HoldingKind::None => RenderCommand::SetHoldingPedal {
-                    kind: HoldingKind::None,
-                    freqs_hz: Vec::new(),
-                    gain_db: -48.0,
-                    lpf_hz: 900.0,
-                    breath_hz: 0.25,
-                    ramp_ms: 350.0,
-                },
-            };
-            cmds.push(pedal_cmd);
         }
 
         let tied_count = count_common_tone_ties(&self.prev_chord_freqs, &freqs);

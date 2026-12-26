@@ -40,6 +40,7 @@ pub struct PulseEngine {
     pub window_ms: u32,
     pub phase: LifecyclePhase,
     pub holding: HoldingKind,
+    pub holding_beats: u32,
     pub multiplier: f32,
     pub calm_beats_since_distress: u32,
     pub ritardando_step: u8,
@@ -55,6 +56,7 @@ impl PulseEngine {
             window_ms: scope.default_window_ms(),
             phase: LifecyclePhase::Dormant,
             holding: HoldingKind::None,
+            holding_beats: 0,
             multiplier: 1.0,
             calm_beats_since_distress: 0,
             ritardando_step: 0,
@@ -116,6 +118,7 @@ impl PulseEngine {
         match phase {
             LifecyclePhase::Dormant => {
                 self.holding = HoldingKind::None;
+                self.holding_beats = 0;
                 self.multiplier = 1.0;
                 self.next_beat_ms = None;
                 self.next_blocked_reminder_ms = None;
@@ -126,6 +129,7 @@ impl PulseEngine {
             }
             LifecyclePhase::Flow => {
                 self.holding = HoldingKind::None;
+                self.holding_beats = 0;
                 self.multiplier = custom_mult.unwrap_or(1.0);
                 self.next_beat_ms.get_or_insert(now_ms);
                 self.next_blocked_reminder_ms = None;
@@ -136,6 +140,7 @@ impl PulseEngine {
             }
             LifecyclePhase::Blocked => {
                 self.holding = HoldingKind::Blocked;
+                self.holding_beats = 0;
                 self.multiplier = custom_mult.unwrap_or(0.75);
                 self.blocked_backoff_ms = 4_000;
                 self.next_blocked_reminder_ms = Some(now_ms + self.blocked_backoff_ms);
@@ -148,6 +153,7 @@ impl PulseEngine {
             }
             LifecyclePhase::Completed => {
                 self.holding = HoldingKind::None;
+                self.holding_beats = 0;
                 self.multiplier = 1.0;
                 self.next_blocked_reminder_ms = None;
                 self.next_beat_ms = Some(now_ms);
@@ -155,10 +161,15 @@ impl PulseEngine {
         }
     }
 
-    /// Advances the clock by one Heartbeat `Lub` beat, returning `(should_emit_hb, reached_dormant, recovered_from_distress)`.
-    pub fn advance_beat(&mut self, now_ms: u64, had_distress_event: bool) -> (bool, bool, bool) {
+    /// Advances the clock by one Heartbeat `Lub` beat, returning
+    /// `(should_emit_hb, reached_dormant, recovered_from_distress, emit_holding_tint)`.
+    pub fn advance_beat(
+        &mut self,
+        now_ms: u64,
+        had_distress_event: bool,
+    ) -> (bool, bool, bool, bool) {
         if self.phase == LifecyclePhase::Dormant {
-            return (false, false, false);
+            return (false, false, false, false);
         }
 
         let mut recovered = false;
@@ -167,7 +178,7 @@ impl PulseEngine {
             let (base, _) = compute_harmonic_base_ms(self.window_ms);
             if self.ritardando_step >= 3 {
                 self.enter_phase(LifecyclePhase::Dormant, None, now_ms);
-                return (false, true, false);
+                return (false, true, false, false);
             }
             let stretch = match self.ritardando_step {
                 0 => 1.00,
@@ -176,7 +187,15 @@ impl PulseEngine {
             };
             self.ritardando_step += 1;
             self.next_beat_ms = Some(now_ms + (base as f32 * stretch).round() as u64);
-            return (true, false, false);
+            return (true, false, false, false);
+        }
+
+        let mut emit_holding_tint = false;
+        if self.holding != HoldingKind::None {
+            self.holding_beats += 1;
+            if self.holding_beats.is_multiple_of(4) {
+                emit_holding_tint = true;
+            }
         }
 
         if self.phase == LifecyclePhase::Distress
@@ -201,7 +220,7 @@ impl PulseEngine {
         }
 
         self.next_beat_ms = Some(now_ms + self.effective_interval_ms());
-        (true, false, recovered)
+        (true, false, recovered, emit_holding_tint)
     }
 
     /// Checks whether a Phase 4 Blocked exponential backoff reminder (`4s -> 8s -> 16s -> 32s`) is due.

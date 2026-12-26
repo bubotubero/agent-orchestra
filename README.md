@@ -1,8 +1,8 @@
 # Agent Orchestra
 
-When you run four to twelve AI agents in parallel, visual dashboards stop working. Terminal logs scroll too fast to read, notification popups break focus, and naive sound alerts that beep on every file read or edit become exhausting within ten minutes.
+When you run AI agents in parallel—whether a single long-running worker or dozens of concurrent agents across multiple swarms—visual dashboards stop scaling. Terminal logs scroll too fast to read, notification popups break focus, and naive alerts that beep indiscriminately on every tool call become exhausting within minutes.
 
-I built **Agent Orchestra** to treat swarm execution like an acoustic instrument instead of an alarm system. Human hearing is naturally polyphonic: you can ignore a calm, steady pulse for hours while noticing immediately when the tempo shifts, a chord stays unresolved, or a deep brass cue signals that several workers were just killed.
+I built **Agent Orchestra** to treat agent execution like an acoustic instrument instead of an alarm system. Human hearing is naturally polyphonic: you can ignore a calm, steady pulse for hours while noticing immediately when the tempo shifts, a subtle unresolved harmonic tints every fourth beat because an agent is waiting for approval, or a deep brass cue signals that several workers were just killed.
 
 **Live interactive score (no install):** [bubotubero.github.io/agent-orchestra](https://bubotubero.github.io/agent-orchestra/)
 
@@ -31,11 +31,11 @@ python3 scripts/verify_repo.py
 
 ## How it sounds
 
-Instead of giving every tool call the same volume, Agent Orchestra separates execution telemetry into three strict acoustic layers ([ADR-001](./decisions/ADR-001-salience-first-three-layer-model.md)):
+Instead of giving every tool call the same weight, Agent Orchestra separates execution telemetry into three acoustic layers that scale cleanly to any number of concurrent agents ([ADR-001](./decisions/ADR-001-salience-first-three-layer-model.md)):
 
-1. **Living Heartbeat (summary of life).** A low, organic `lub-dub` body pulse tracks the health and lifecycle phase (`0–6`) of your monitored scope—deepening from `72 Hz` (single agent) to `60 Hz` (swarm) to `48 Hz` (multi-swarm). Its tempo locks harmonically to the accumulation window `W`, elevates during distress, and cools down gradually over four calm beats.
-2. **Foreground Key Cues (attention and milestones only).** Only high-salience events (`startup`, `agent_completed`, `agent_killed`, `escalate_human`, `blocked`, `budget_critical`) play in the foreground, quantized to the heartbeat `Lub` downbeat. If `x` events arrive inside window `W`—for example, killing 9 runaway workers—they collapse into **one** unified gesture scaled proportionally by `M(x) = log2(1 + x) / log2(10)`. Competing event categories stagger by `+1 beat` so chords never clash.
-3. **Distant Mist (peripheral motion).** Routine reads, edits, searches, and builds dissolve into a heavily reverberated (`3.4 s` hall, `≥ 80%` wet), low-passed (`820 Hz`), `-32 dB` background wash that automatically ducks `-8 dB` whenever a foreground warning plays.
+1. **Living Heartbeat (summary of life).** A low, organic `lub-dub` body pulse tracks the health and lifecycle phase (`0–6`) of your monitored scope—deepening from `72 Hz` (single agent) to `60 Hz` (swarm) to `48 Hz` (multi-swarm). Its tempo locks harmonically to the accumulation window `W`, elevates during distress, and cools down gradually over four calm beats. While an agent is blocked or waiting on human escalation, a soft unresolved harmonic tints **every 4th `Lub` beat** (with zero constant drone) until resolved.
+2. **Foreground Key Cues (attention and milestones only).** Only high-salience events (`startup`, `agent_completed`, `agent_killed`, `escalate_human`, `blocked`, `attention_resolved`, `budget_critical`) play in the foreground, quantized to the heartbeat `Lub` downbeat. If `x` events arrive inside window `W`, they collapse into **one** unified gesture scaled logarithmically by `M(x) = log2(1 + x) / log2(10)`. Competing event categories stagger by `+1 beat` so chords never clash.
+3. **Routine Activity Layer (`Mist` · `Tactile` · `Hybrid`).** Routine file reads, edits, searches, and builds never trigger alarms. Choose between a heavily reverberated `-32 dB` distant concert-hall **Mist**, crisp density-capped soundpack-matched **Tactile** footprints (felt pizzicato, rosewood marimba, or warm Rhodes tines), or a **Hybrid** blend—all automatically ducking `-8 dB` during foreground warnings.
 
 Three swappable TOML soundpacks ship in `engine/soundpacks/`: `chamber-orchestra`, `concert-harp-marimba`, and `warm-analog-ambient`. All audio synthesis is 100% deterministic (Mulberry32 PRNG), so replaying any JSONL trace produces bit-exact stereo PCM.
 
