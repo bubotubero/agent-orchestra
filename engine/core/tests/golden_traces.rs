@@ -343,7 +343,7 @@ fn bit_exact_determinism_across_all_soundpacks() {
 }
 
 #[test]
-fn holding_pedal_engages_on_blocked_and_resolves_cleanly_on_attention_resolved() {
+fn holding_tint_fires_on_fourth_lub_and_resolves_cleanly_on_attention_resolved() {
     let pack = load_soundpack("chamber-orchestra");
     let mut engine = EngineCore::new(pack, Scope::Swarm).unwrap();
     let mut backend = RecordingBackend::default();
@@ -361,13 +361,32 @@ fn holding_pedal_engages_on_blocked_and_resolves_cleanly_on_attention_resolved()
         scope_idle: false,
         reason: Some("awaiting approval".into()),
     });
-    engine.tick_into(0, &mut backend);
+
+    // Advance 6.5 seconds (>= 4 patient 0.75x beats) so the 4th-beat tint fires
+    for t in (0..=6_500).step_by(50) {
+        engine.tick_into(t, &mut backend);
+    }
     assert_eq!(engine.pulse.holding, orchestra_protocol::HoldingKind::Blocked);
 
-    // Emit AttentionResolved -> holding pedal must release and phase return to Flow
+    let tint_count = backend
+        .events
+        .iter()
+        .filter(|(_, c)| {
+            matches!(
+                c,
+                RenderCommand::PlayHoldingTint {
+                    kind: orchestra_protocol::HoldingKind::Blocked,
+                    ..
+                }
+            )
+        })
+        .count();
+    assert!(tint_count >= 1, "expected 4th-beat PlayHoldingTint while blocked");
+
+    // Emit AttentionResolved -> holding clears and phase returns to Flow
     engine.ingest(OrchestraSignal {
         schema_version: "1.0".into(),
-        t_ms: 1500,
+        t_ms: 6_600,
         scope: Scope::Swarm,
         scope_id: "hold-test".into(),
         source_id: "worker-1".into(),
@@ -378,29 +397,11 @@ fn holding_pedal_engages_on_blocked_and_resolves_cleanly_on_attention_resolved()
         scope_idle: false,
         reason: Some("approved".into()),
     });
-    engine.tick_into(1600, &mut backend);
+    for t in (6_600..=8_500).step_by(50) {
+        engine.tick_into(t, &mut backend);
+    }
 
     assert_eq!(engine.pulse.holding, orchestra_protocol::HoldingKind::None);
     assert_eq!(engine.pulse.phase, LifecyclePhase::Flow);
-
-    let engaged = backend.events.iter().any(|(_, c)| {
-        matches!(
-            c,
-            RenderCommand::SetHoldingPedal {
-                kind: orchestra_protocol::HoldingKind::Blocked,
-                ..
-            }
-        )
-    });
-    let released = backend.events.iter().any(|(_, c)| {
-        matches!(
-            c,
-            RenderCommand::SetHoldingPedal {
-                kind: orchestra_protocol::HoldingKind::None,
-                ..
-            }
-        )
-    });
-    assert!(engaged && released, "expected SetHoldingPedal engage + release");
 }
 

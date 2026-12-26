@@ -13,8 +13,8 @@ use crate::biquad::{Biquad, FilterKind};
 use crate::reverb::ConcertHallReverb;
 use crate::synth::{render_heartbeat, render_voice_note};
 use orchestra_core::AudioBackend;
-use orchestra_protocol::{HoldingKind, RenderCommand, SoundpackManifest};
-use std::f32::consts::{FRAC_PI_4, TAU};
+use orchestra_protocol::{RenderCommand, SoundpackManifest};
+use std::f32::consts::FRAC_PI_4;
 
 pub const DEFAULT_SAMPLE_RATE: u32 = 48_000;
 
@@ -56,109 +56,6 @@ struct ActiveVoice {
     wet_send: f32,
 }
 
-/// Calm, click-free breathing orchestral pedal point for sustained Blocked / Escalation states.
-struct HoldingPedalSynth {
-    sample_rate: f32,
-    freqs_hz: Vec<f32>,
-    phases_l: Vec<f32>,
-    phases_r: Vec<f32>,
-    breath_phase: f32,
-    breath_hz: f32,
-    gain_cur: f32,
-    gain_target: f32,
-    gain_step: f32,
-    lpf_l: Biquad,
-    lpf_r: Biquad,
-}
-
-impl HoldingPedalSynth {
-    fn new(sr: f32) -> Self {
-        Self {
-            sample_rate: sr,
-            freqs_hz: Vec::new(),
-            phases_l: Vec::new(),
-            phases_r: Vec::new(),
-            breath_phase: 0.0,
-            breath_hz: 0.25,
-            gain_cur: 0.0,
-            gain_target: 0.0,
-            gain_step: 0.0,
-            lpf_l: Biquad::new(FilterKind::Lowpass, 1100.0, 0.55, 0.0, sr),
-            lpf_r: Biquad::new(FilterKind::Lowpass, 1100.0, 0.55, 0.0, sr),
-        }
-    }
-
-    fn configure(
-        &mut self,
-        kind: HoldingKind,
-        freqs_hz: Vec<f32>,
-        gain_db: f32,
-        lpf_hz: f32,
-        breath_hz: f32,
-        ramp_ms: f32,
-    ) {
-        let sr = self.sample_rate;
-        let steps = ((ramp_ms.max(40.0) / 1000.0) * sr).max(1.0);
-        if kind == HoldingKind::None || freqs_hz.is_empty() {
-            self.gain_target = 0.0;
-            self.gain_step = (self.gain_target - self.gain_cur) / steps;
-            return;
-        }
-        let capped_db = gain_db.clamp(-42.0, -18.0);
-        self.gain_target = 10.0f32.powf(capped_db / 20.0);
-        self.gain_step = (self.gain_target - self.gain_cur) / steps;
-        self.breath_hz = breath_hz.clamp(0.05, 1.2);
-        let safe_lpf = lpf_hz.clamp(220.0, 1200.0);
-        self.lpf_l
-            .set_params(FilterKind::Lowpass, safe_lpf, 0.55, 0.0, sr);
-        self.lpf_r
-            .set_params(FilterKind::Lowpass, safe_lpf, 0.55, 0.0, sr);
-        if self.freqs_hz.len() != freqs_hz.len() {
-            self.phases_l = vec![0.0; freqs_hz.len()];
-            self.phases_r = vec![0.25; freqs_hz.len()];
-        }
-        self.freqs_hz = freqs_hz;
-    }
-
-    fn next_stereo(&mut self, sr: f32) -> (f32, f32) {
-        if (self.gain_cur - self.gain_target).abs() > 1e-6 {
-            self.gain_cur += self.gain_step;
-            if (self.gain_step < 0.0 && self.gain_cur < self.gain_target)
-                || (self.gain_step > 0.0 && self.gain_cur > self.gain_target)
-            {
-                self.gain_cur = self.gain_target;
-            }
-        }
-        if self.gain_cur <= 1e-6 || self.freqs_hz.is_empty() {
-            return (0.0, 0.0);
-        }
-
-        self.breath_phase = (self.breath_phase + self.breath_hz / sr) % 1.0;
-        let breath = 0.82 + 0.18 * (TAU * self.breath_phase).sin();
-        let norm = 1.0 / (self.freqs_hz.len() as f32).sqrt();
-        let detune_l = 2.0f32.powf(-1.8 / 1200.0);
-        let detune_r = 2.0f32.powf(1.8 / 1200.0);
-
-        let mut acc_l = 0.0f32;
-        let mut acc_r = 0.0f32;
-        for (i, &freq) in self.freqs_hz.iter().enumerate() {
-            self.phases_l[i] = (self.phases_l[i] + (freq * detune_l) / sr) % 1.0;
-            self.phases_r[i] = (self.phases_r[i] + (freq * detune_r) / sr) % 1.0;
-            let pl = TAU * self.phases_l[i];
-            let pr = TAU * self.phases_r[i];
-            // Warm fundamental + gentle 2nd harmonic (bowed cello/string warmth)
-            acc_l += pl.sin() * 0.82 + (2.0 * pl).sin() * 0.18;
-            acc_r += pr.sin() * 0.82 + (2.0 * pr).sin() * 0.18;
-        }
-
-        let env = self.gain_cur * breath * norm;
-        (
-            self.lpf_l.process(acc_l * env),
-            self.lpf_r.process(acc_r * env),
-        )
-    }
-}
-
 /// Real-time 3-layer stereo DSP renderer implementing `orchestra_core::AudioBackend`.
 pub struct DspRenderer {
     sample_rate: f32,
@@ -166,7 +63,6 @@ pub struct DspRenderer {
     pub levels: LayerMixerLevels,
     voices: Vec<ActiveVoice>,
     hall: ConcertHallReverb,
-    holding_pedal: HoldingPedalSynth,
     mist_lpf_l: Biquad,
     mist_lpf_r: Biquad,
     master_lpf_l: Biquad,
@@ -184,7 +80,6 @@ impl DspRenderer {
         Self {
             sample_rate: sr,
             hall: ConcertHallReverb::new(sr, warmth_hz),
-            holding_pedal: HoldingPedalSynth::new(sr),
             mist_lpf_l: Biquad::new(FilterKind::Lowpass, mist_hz, 0.55, 0.0, sr),
             mist_lpf_r: Biquad::new(FilterKind::Lowpass, mist_hz, 0.55, 0.0, sr),
             master_lpf_l: Biquad::new(FilterKind::Lowpass, warmth_hz, 0.55, 0.0, sr),
@@ -292,14 +187,6 @@ impl DspRenderer {
             dry_r += m_r * mist_dry;
             rev_in_l += m_l * mist_wet;
             rev_in_r += m_r * mist_wet;
-
-            // Sustained breathing holding pedal (Blocked / Escalation pending human)
-            let (ped_l, ped_r) = self.holding_pedal.next_stereo(self.sample_rate);
-            let ped_g = self.levels.foreground_gain;
-            dry_l += ped_l * ped_g * 0.55;
-            dry_r += ped_r * ped_g * 0.55;
-            rev_in_l += ped_l * ped_g * 0.45;
-            rev_in_r += ped_r * ped_g * 0.45;
 
             let (wet_l, wet_r) = self.hall.process_stereo(rev_in_l, rev_in_r);
             let final_l = self.master_lpf_l.process(dry_l + wet_l);
@@ -412,22 +299,37 @@ impl AudioBackend for DspRenderer {
                 let steps = ((ramp_ms.max(20.0) / 1000.0) * self.sample_rate).max(1.0);
                 self.mist_duck_step = (self.mist_duck_target - self.mist_duck_cur) / steps;
             }
-            RenderCommand::SetHoldingPedal {
-                kind,
+            RenderCommand::PlayHoldingTint {
                 freqs_hz,
                 gain_db,
-                lpf_hz,
-                breath_hz,
-                ramp_ms,
+                ..
             } => {
-                self.holding_pedal.configure(
-                    kind,
-                    freqs_hz,
-                    gain_db,
-                    lpf_hz,
-                    breath_hz,
-                    ramp_ms,
-                );
+                let model = self.soundpack.voices.blocked.model.clone();
+                let n = freqs_hz.len().max(1) as f32;
+                let base_gain =
+                    10.0f32.powf((gain_db + 12.0).clamp(-24.0, -6.0) / 20.0) / n.powf(0.45);
+                for (idx, freq) in freqs_hz.into_iter().enumerate() {
+                    let (buf_l, buf_r) = render_voice_note(
+                        self.sample_rate,
+                        &model,
+                        freq,
+                        65.0,
+                        0.85,
+                        idx as u32,
+                    );
+                    let delay_samples = ((idx as f32 * 0.028) * self.sample_rate).round() as usize;
+                    self.voices.push(ActiveVoice {
+                        bus: BusKind::Foreground,
+                        buf_l,
+                        buf_r,
+                        cursor: 0,
+                        delay_samples,
+                        pan_l: 0.707,
+                        pan_r: 0.707,
+                        gain: base_gain,
+                        wet_send: 0.45,
+                    });
+                }
             }
             RenderCommand::SetPhase { .. } => {}
         }

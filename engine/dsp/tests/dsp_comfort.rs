@@ -216,52 +216,41 @@ fn dsp_render_is_bit_exact_deterministic_across_soundpacks() {
 }
 
 #[test]
-fn holding_pedal_stays_calm_and_fades_to_silence_on_release() {
+fn holding_tint_stays_calm_and_decays_cleanly() {
     let pack = load_soundpack("chamber-orchestra");
     let mut dsp = DspRenderer::new(pack, DEFAULT_SAMPLE_RATE);
 
-    dsp.execute(RenderCommand::SetHoldingPedal {
+    dsp.execute(RenderCommand::PlayHoldingTint {
         kind: orchestra_protocol::HoldingKind::Blocked,
-        freqs_hz: vec![196.00, 261.63],
+        freqs_hz: vec![196.00, 261.63, 392.00],
         gain_db: -23.0,
-        lpf_hz: 1100.0,
-        breath_hz: 0.35,
-        ramp_ms: 400.0,
+        lpf_hz: 1200.0,
     });
 
-    // Render 2 seconds of sustained holding pedal
-    let mut held = vec![0.0f32; (DEFAULT_SAMPLE_RATE as usize * 2) * 2];
-    dsp.render_interleaved(&mut held);
+    // Render 1.5s of the rhythmic holding tint
+    let mut tint = vec![0.0f32; (DEFAULT_SAMPLE_RATE as usize * 3 / 2) * 2];
+    dsp.render_interleaved(&mut tint);
 
-    let (peak, max_accel, non_finite) = analyze_comfort(&held);
-    let held_db = rms_db(&held);
+    let (peak, max_accel, non_finite) = analyze_comfort(&tint);
+    let tint_db = rms_db(&tint);
     assert_eq!(non_finite, 0);
-    assert!(peak < 0.35, "holding pedal peak must stay gentle, got {peak}");
+    assert!(peak < 0.35, "holding tint peak must stay gentle, got {peak}");
     assert!(
         max_accel < 0.015,
-        "holding pedal must be click-free (<0.015), got {max_accel}"
+        "holding tint must be click-free (<0.015), got {max_accel}"
     );
     assert!(
-        (-34.0..=-18.0).contains(&held_db),
-        "holding pedal RMS must be audible yet non-fatiguing (-34..-18 dB), got {held_db:.2} dB"
+        (-42.0..=-18.0).contains(&tint_db),
+        "holding tint RMS must be subtle yet audible (-42..-18 dB), got {tint_db:.2} dB"
     );
 
-    // Release pedal and let hall reverb tail decay for 4 seconds
-    dsp.execute(RenderCommand::SetHoldingPedal {
-        kind: orchestra_protocol::HoldingKind::None,
-        freqs_hz: Vec::new(),
-        gain_db: -48.0,
-        lpf_hz: 900.0,
-        breath_hz: 0.25,
-        ramp_ms: 350.0,
-    });
+    // Zero constant drone: after 4s of hall decay, output returns to near-silence
     let mut decay = vec![0.0f32; (DEFAULT_SAMPLE_RATE as usize * 4) * 2];
     dsp.render_interleaved(&mut decay);
-
-    let tail_db = rms_db(&decay[decay.len() - (DEFAULT_SAMPLE_RATE as usize) ..]);
+    let tail_db = rms_db(&decay[decay.len() - (DEFAULT_SAMPLE_RATE as usize)..]);
     assert!(
         tail_db < -60.0,
-        "holding pedal must decay cleanly toward silence after release, got {tail_db:.2} dB"
+        "holding tint must leave zero residual drone after decay, got {tail_db:.2} dB"
     );
 }
 

@@ -486,13 +486,11 @@ pub enum RenderCommand {
         duck_db: f32,
         ramp_ms: f32,
     },
-    SetHoldingPedal {
+    PlayHoldingTint {
         kind: HoldingKind,
         freqs_hz: Vec<f32>,
         gain_db: f32,
         lpf_hz: f32,
-        breath_hz: f32,
-        ramp_ms: f32,
     },
     SetPhase {
         scope_id: String,
