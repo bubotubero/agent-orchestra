@@ -3,390 +3,364 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Agent Orchestra — Live AI Swarm Audio Demo</title>
+  <title>Agent Orchestra — Live Score</title>
   <link rel="icon" href="data:," />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap" rel="stylesheet" />
   <style>
     :root {
-      --bg: #070b14;
-      --bg-glow: radial-gradient(circle at 50% -10%, rgba(59, 130, 246, 0.16), transparent 55%);
-      --card: rgba(15, 23, 42, 0.82);
-      --surface: rgba(11, 17, 32, 0.9);
-      --border: rgba(148, 163, 184, 0.16);
-      --border-strong: rgba(148, 163, 184, 0.30);
-      --fg: #f1f5f9;
-      --muted: #94a3b8;
-      --primary: #60a5fa;
-      --primary-bg: rgba(59, 130, 246, 0.15);
-      --success: #34d399;
-      --success-bg: rgba(16, 185, 129, 0.14);
-      --warning: #fbbf24;
-      --warning-bg: rgba(245, 158, 11, 0.14);
-      --error: #f87171;
-      --error-bg: rgba(239, 68, 68, 0.15);
-      --mist: #a78bfa;
-      --mist-bg: rgba(167, 139, 250, 0.12);
+      --paper: #f6f4ef;
+      --stone: #efece4;
+      --ink: #161513;
+      --ink-soft: #57534e;
+      --ink-faint: #8c857b;
+      --rule: #d8d3c8;
+      --rule-strong: #bdb6a7;
+      --accent: #9a3412;
+      --brass: #a16207;
+      --sage: #2f5e4e;
     }
     * { box-sizing: border-box; }
-    body {
+    html, body {
       margin: 0;
-      min-height: 100vh;
-      font-family: Inter, ui-sans-serif, system-ui, -apple-system, sans-serif;
-      background: var(--bg);
-      background-image: var(--bg-glow);
-      color: var(--fg);
-      line-height: 1.5;
-      padding: 20px 18px 40px;
+      padding: 0;
+      background: var(--paper);
+      color: var(--ink);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      -webkit-font-smoothing: antialiased;
     }
-    .container { max-width: 1120px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+    .page {
+      max-width: 980px;
+      margin: 0 auto;
+      padding: 36px 24px 56px;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
 
     /* Header */
-    .topbar {
-      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
-      gap: 14px; padding-bottom: 14px; border-bottom: 1px solid var(--border);
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 12px;
+      padding-bottom: 18px;
+      border-bottom: 1px solid var(--rule);
     }
-    .brand { display: flex; flex-direction: column; gap: 3px; }
-    .brand-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-    h1 { margin: 0; font-size: 1.45rem; letter-spacing: -0.025em; font-weight: 700; }
-    .subtitle { color: var(--muted); font-size: 0.88rem; }
-    .pill-group {
-      display: inline-flex; background: var(--surface); border: 1px solid var(--border);
-      border-radius: 999px; padding: 3px; gap: 3px;
+    .title-block h1 {
+      margin: 0;
+      font-family: 'Newsreader', Georgia, serif;
+      font-size: 2rem;
+      font-weight: 500;
+      letter-spacing: -0.02em;
+      line-height: 1.1;
     }
-    .pill-btn {
-      border: none; background: transparent; color: var(--muted); font-size: 0.78rem;
-      padding: 6px 12px; border-radius: 999px; cursor: pointer; font-weight: 500; transition: all 0.15s;
+    .title-block p {
+      margin: 6px 0 0;
+      font-size: 0.9rem;
+      color: var(--ink-soft);
+      max-width: 560px;
     }
-    .pill-btn:hover { color: var(--fg); }
-    .pill-btn.active { background: var(--primary); color: #06101f; font-weight: 600; }
-
-    /* Buttons & Badges */
-    button.btn {
-      cursor: pointer; font-family: inherit; font-size: 0.82rem; font-weight: 600;
-      padding: 8px 14px; border-radius: 8px; border: 1px solid var(--border-strong);
-      background: var(--surface); color: var(--fg); transition: all 0.15s;
+    .header-links {
+      display: flex;
+      gap: 18px;
+      font-size: 0.82rem;
+      font-family: 'IBM Plex Mono', ui-monospace, monospace;
     }
-    button.btn:hover { border-color: var(--primary); transform: translateY(-1px); }
-    button.btn.primary { background: var(--primary); color: #06101f; border-color: var(--primary); }
-    button.btn.success { background: var(--success); color: #051b14; border-color: var(--success); }
-    button.btn.danger { background: var(--error-bg); color: var(--error); border-color: rgba(248,113,113,0.45); }
-    .badge {
-      display: inline-flex; align-items: center; gap: 5px;
-      padding: 3px 9px; border-radius: 999px; font-size: 0.72rem; font-weight: 600;
-      border: 1px solid var(--border); background: var(--surface); color: var(--muted);
+    .header-links a {
+      color: var(--ink-soft);
+      text-decoration: none;
+      border-bottom: 1px solid transparent;
+      padding-bottom: 1px;
     }
-    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-
-    /* Mission Selector */
-    .missions {
-      display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px;
-    }
-    .mission-card {
-      background: var(--card); border: 1px solid var(--border); border-radius: 12px;
-      padding: 14px 16px; display: flex; flex-direction: column; justify-content: space-between;
-      gap: 10px; cursor: pointer; transition: all 0.18s; text-align: left;
-    }
-    .mission-card:hover { border-color: var(--primary); background: rgba(20, 31, 56, 0.9); transform: translateY(-2px); }
-    .mission-card.running { border-color: var(--primary); box-shadow: 0 0 0 1px rgba(96, 165, 250, 0.35), 0 12px 28px -12px rgba(59, 130, 246, 0.35); }
-    .mission-tag { font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; }
-    .mission-title { font-size: 0.98rem; font-weight: 700; color: var(--fg); margin: 2px 0; }
-    .mission-desc { font-size: 0.8rem; color: var(--muted); line-height: 1.45; }
-    .mission-cta {
-      display: flex; align-items: center; justify-content: space-between;
-      font-size: 0.78rem; font-weight: 600; color: var(--primary); padding-top: 6px;
-      border-top: 1px solid var(--border);
+    .header-links a:hover {
+      color: var(--ink);
+      border-bottom-color: var(--ink);
     }
 
-    /* Live Orchestra Stage */
-    .stage {
-      background: var(--card); border: 1px solid var(--border); border-radius: 14px;
-      padding: 18px; display: flex; flex-direction: column; gap: 16px;
+    /* Single Minimal Control Bar */
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 12px 16px;
+      background: var(--stone);
+      border: 1px solid var(--rule);
     }
-    .telemetry-strip {
-      display: grid; grid-template-columns: minmax(260px, 1.1fr) minmax(300px, 1.4fr);
-      gap: 14px; align-items: center; padding-bottom: 14px; border-bottom: 1px solid var(--border);
+    .ctrl-group {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
     }
-    @media (max-width: 760px) { .telemetry-strip { grid-template-columns: 1fr; } }
+    .play-btn {
+      appearance: none;
+      border: 1px solid var(--ink);
+      background: var(--ink);
+      color: var(--paper);
+      font-family: 'IBM Plex Mono', ui-monospace, monospace;
+      font-size: 0.82rem;
+      font-weight: 500;
+      padding: 7px 18px;
+      cursor: pointer;
+      letter-spacing: 0.02em;
+      transition: background 0.12s, color 0.12s;
+    }
+    .play-btn:hover {
+      background: #2c2925;
+    }
+    .play-btn.playing {
+      background: transparent;
+      color: var(--ink);
+    }
+    .divider {
+      width: 1px;
+      height: 20px;
+      background: var(--rule-strong);
+    }
+    .ctrl-label {
+      font-family: 'IBM Plex Mono', ui-monospace, monospace;
+      font-size: 0.76rem;
+      color: var(--ink-soft);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+    .agent-ctrl {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .agent-ctrl input[type="range"] {
+      width: 96px;
+      accent-color: var(--ink);
+      cursor: pointer;
+    }
+    .agent-count {
+      font-family: 'IBM Plex Mono', ui-monospace, monospace;
+      font-size: 0.84rem;
+      font-weight: 500;
+      min-width: 22px;
+      text-align: right;
+    }
 
-    .heartbeat-panel { display: flex; align-items: center; gap: 14px; }
-    .pulse-orb {
-      width: 48px; height: 48px; border-radius: 50%; flex-shrink: 0;
-      background: radial-gradient(circle, rgba(96,165,250,0.45) 0%, rgba(96,165,250,0.08) 70%);
-      border: 2px solid var(--border-strong); display: flex; align-items: center; justify-content: center;
-      transition: transform 0.14s ease-out, border-color 0.2s, box-shadow 0.2s;
+    /* Quiet text selectors */
+    .text-tabs {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
     }
-    .pulse-orb-core { width: 14px; height: 14px; border-radius: 50%; background: var(--muted); transition: all 0.14s; }
-    .pulse-orb.lub { transform: scale(1.18); border-color: var(--primary); box-shadow: 0 0 24px rgba(96,165,250,0.45); }
-    .pulse-orb.lub .pulse-orb-core { background: var(--primary); transform: scale(1.25); }
-    .pulse-orb.distress.lub { border-color: var(--error); box-shadow: 0 0 26px rgba(248,113,113,0.55); }
-    .pulse-orb.distress.lub .pulse-orb-core { background: var(--error); }
-    .pulse-orb.blocked.lub { border-color: var(--warning); box-shadow: 0 0 24px rgba(251,191,36,0.45); }
-    .pulse-orb.blocked.lub .pulse-orb-core { background: var(--warning); }
-    .pulse-orb.success.lub { border-color: var(--success); box-shadow: 0 0 24px rgba(52,211,153,0.45); }
-    .pulse-orb.success.lub .pulse-orb-core { background: var(--success); }
+    .text-tab {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: var(--ink-faint);
+      font-family: 'IBM Plex Mono', ui-monospace, monospace;
+      font-size: 0.78rem;
+      padding: 4px 8px;
+      cursor: pointer;
+      border-bottom: 1.5px solid transparent;
+      transition: color 0.12s, border-color 0.12s;
+    }
+    .text-tab:hover { color: var(--ink); }
+    .text-tab.active {
+      color: var(--ink);
+      font-weight: 500;
+      border-bottom-color: var(--ink);
+    }
+    .text-tab.active.raw-mode {
+      color: var(--accent);
+      border-bottom-color: var(--accent);
+    }
 
-    .hb-meta { display: flex; flex-direction: column; gap: 3px; }
-    .hb-phase { font-size: 1.02rem; font-weight: 700; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-    .hb-sub { font-size: 0.78rem; color: var(--muted); }
+    /* Musical Score Frame */
+    .score-frame {
+      border: 1px solid var(--rule);
+      background: #faf9f5;
+      display: flex;
+      flex-direction: column;
+    }
+    .score-meta {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 16px;
+      border-bottom: 1px solid var(--rule);
+      font-family: 'IBM Plex Mono', ui-monospace, monospace;
+      font-size: 0.76rem;
+      color: var(--ink-soft);
+    }
+    .score-meta strong {
+      color: var(--ink);
+      font-weight: 500;
+    }
+    .canvas-wrap {
+      position: relative;
+      width: 100%;
+      overflow: hidden;
+    }
+    canvas#scoreCanvas {
+      display: block;
+      width: 100%;
+    }
+    .score-footer {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 16px;
+      border-top: 1px solid var(--rule);
+      background: var(--stone);
+      font-family: 'IBM Plex Mono', ui-monospace, monospace;
+      font-size: 0.74rem;
+      color: var(--ink-soft);
+    }
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      align-items: center;
+    }
+    .legend span {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .g-mist { color: var(--ink-faint); }
+    .g-start { color: var(--ink); }
+    .g-done { color: var(--sage); }
+    .g-block { color: var(--brass); }
+    .g-kill { color: var(--accent); }
 
-    /* 3-Layer Sound Visualizer */
-    .layers-viz { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-    @media (max-width: 560px) { .layers-viz { grid-template-columns: 1fr; } }
-    .layer-box {
-      background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
-      padding: 10px 12px; display: flex; flex-direction: column; gap: 6px;
-      transition: border-color 0.2s, background 0.2s;
-    }
-    .layer-box.lit-hb { border-color: var(--primary); background: rgba(59,130,246,0.09); }
-    .layer-box.lit-fg { border-color: var(--success); background: rgba(16,185,129,0.09); }
-    .layer-box.lit-fg-warn { border-color: var(--warning); background: rgba(245,158,11,0.10); }
-    .layer-box.lit-fg-err { border-color: var(--error); background: rgba(239,68,68,0.11); }
-    .layer-box.lit-mist { border-color: var(--mist); background: rgba(167,139,250,0.09); }
-    .layer-head { display: flex; justify-content: space-between; align-items: center; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
-    .layer-val { font-size: 0.8rem; font-weight: 600; color: var(--fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .meter-track { height: 5px; border-radius: 999px; background: rgba(148,163,184,0.14); overflow: hidden; }
-    .meter-fill { height: 100%; width: 0%; border-radius: 999px; transition: width 0.18s ease-out; }
-
-    /* Interactive Gate Banner */
-    .gate-banner {
-      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
-      padding: 14px 16px; border-radius: 10px; background: var(--warning-bg);
-      border: 1px solid rgba(251, 191, 36, 0.45);
-    }
-    .hidden { display: none !important; }
-
-    /* Live Agent Swarm Grid */
-    .roster-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
-    .roster-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(245px, 1fr)); gap: 11px; }
-    .agent-card {
-      background: var(--surface); border: 1px solid var(--border); border-radius: 11px;
-      padding: 12px 13px; display: flex; flex-direction: column; gap: 8px;
-      transition: all 0.22s ease; position: relative;
-    }
-    .agent-card.state-working { border-color: rgba(96, 165, 250, 0.35); }
-    .agent-card.state-mist { border-color: rgba(167, 139, 250, 0.55); box-shadow: 0 0 18px -6px rgba(167, 139, 250, 0.45); }
-    .agent-card.state-done { border-color: rgba(52, 211, 153, 0.50); background: rgba(16, 185, 129, 0.06); }
-    .agent-card.state-blocked { border-color: rgba(251, 191, 36, 0.65); background: rgba(245, 158, 11, 0.08); }
-    .agent-card.state-killed { border-color: rgba(248, 113, 113, 0.60); background: rgba(239, 68, 68, 0.08); opacity: 0.92; }
-    .agent-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-    .agent-name { font-weight: 700; font-size: 0.88rem; display: flex; align-items: center; gap: 7px; }
-    .status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
-    .state-working .status-dot, .state-mist .status-dot { background: var(--primary); }
-    .state-done .status-dot { background: var(--success); }
-    .state-blocked .status-dot { background: var(--warning); }
-    .state-killed .status-dot { background: var(--error); }
-    .agent-role { font-size: 0.72rem; color: var(--muted); }
-    .agent-action { font-size: 0.79rem; color: var(--fg); min-height: 20px; }
-    .agent-sound {
-      font-size: 0.72rem; padding: 4px 8px; border-radius: 6px;
-      background: rgba(148,163,184,0.08); color: var(--muted);
-      display: flex; align-items: center; justify-content: space-between; gap: 6px;
-    }
-    .agent-sound.s-mist { background: var(--mist-bg); color: var(--mist); }
-    .agent-sound.s-fg { background: var(--success-bg); color: var(--success); }
-    .agent-sound.s-warn { background: var(--warning-bg); color: var(--warning); }
-    .agent-sound.s-err { background: var(--error-bg); color: var(--error); }
-
-    /* Narrated Timeline */
-    .narration-card {
-      background: var(--card); border: 1px solid var(--border); border-radius: 12px;
-      padding: 14px 16px; display: flex; flex-direction: column; gap: 10px;
-    }
-    .narration-list { max-height: 195px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
-    .narration-row {
-      display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px;
-      padding: 7px 10px; border-radius: 8px; background: var(--surface); border: 1px solid var(--border);
+    /* Single-line live caption */
+    .live-line {
+      font-family: 'IBM Plex Mono', ui-monospace, monospace;
       font-size: 0.8rem;
+      color: var(--ink-soft);
+      padding: 10px 14px;
+      border-left: 2px solid var(--rule-strong);
+      background: transparent;
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
     }
-    .c-primary { color: var(--primary); }
-    .c-success { color: var(--success); }
-    .c-warning { color: var(--warning); }
-    .c-error { color: var(--error); }
-    .c-mist { color: var(--mist); }
+    .live-line strong {
+      color: var(--ink);
+      font-weight: 500;
+    }
 
-    /* Footer */
-    .footer {
-      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
-      gap: 10px; font-size: 0.78rem; color: var(--muted); padding-top: 6px;
+    /* Editorial Footnote */
+    .note {
+      font-size: 0.86rem;
+      color: var(--ink-soft);
+      line-height: 1.65;
+      max-width: 720px;
+      padding-top: 4px;
     }
-    .footer a { color: var(--primary); text-decoration: none; }
-    .footer a:hover { text-decoration: underline; }
+    .note em {
+      font-family: 'Newsreader', Georgia, serif;
+      font-size: 0.96rem;
+      color: var(--ink);
+    }
   </style>
 </head>
 <body>
-  <div class="container">
+  <main class="page">
 
-    <!-- Top Navigation & Soundpack Pills -->
-    <div class="topbar">
-      <div class="brand">
-        <div class="brand-row">
-          <h1>Agent Orchestra</h1>
-          <span class="badge c-primary">Live Swarm Demo</span>
-        </div>
-        <div class="subtitle">Watch a real AI swarm execute — and hear how calm, salience-first audio keeps you in flow without staring at logs.</div>
+    <header>
+      <div class="title-block">
+        <h1>Agent Orchestra</h1>
+        <p>Live acoustic score for autonomous AI swarms. Press play, set the agent count, and flip between <em>Orchestra</em> and <em>Raw</em> to hear salience filtering in real time.</p>
       </div>
-
-      <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-        <div class="pill-group" role="group" aria-label="Soundpack">
-          <button class="pill-btn active" data-pack="chamber-orchestra">Chamber</button>
-          <button class="pill-btn" data-pack="concert-harp-marimba">Harp &amp; Marimba</button>
-          <button class="pill-btn" data-pack="warm-analog-ambient">Warm Analog</button>
-        </div>
-        <button id="stopBtn" class="btn">Silence</button>
-        <a class="btn" style="text-decoration:none;" href="https://github.com/bubotubero/agent-orchestra" target="_blank" rel="noreferrer">GitHub ↗</a>
-      </div>
-    </div>
-
-    <!-- 4 Real-World Mission Demos -->
-    <div class="missions">
-      <button id="demoShip" class="mission-card">
-        <div>
-          <div class="mission-tag c-success">Calm Swarm · 6 Agents</div>
-          <div class="mission-title">1. Ship OAuth2 Feature</div>
-          <div class="mission-desc">Six agents read, edit, and test in parallel. Routine work stays in a soft <code>-32 dB</code> mist; only milestones &amp; completion chime cleanly.</div>
-        </div>
-        <div class="mission-cta"><span>▶ Run Mission</span><span class="mono">~19s</span></div>
-      </button>
-
-      <button id="demoKill" class="mission-card">
-        <div>
-          <div class="mission-tag c-error">Proportional Escalation</div>
-          <div class="mission-title">2. Runaway Loop &amp; Swarm Kill</div>
-          <div class="mission-desc">Workers fail in bursts (1 → 3 → 9 killed). Hear 9 kills collapse into <strong>one</strong> weighted brass cue instead of 9 alarms, then cool down smoothly.</div>
-        </div>
-        <div class="mission-cta"><span>▶ Run Incident</span><span class="mono">~18s</span></div>
-      </button>
-
-      <button id="demoGate" class="mission-card">
-        <div>
-          <div class="mission-tag c-warning">Interactive Human Gate</div>
-          <div class="mission-title">3. Production Deploy Approval</div>
-          <div class="mission-desc"><code>release-bot</code> pauses before <code>terraform apply --prod</code>. Heartbeat slows to a patient pulse with gentle <code>Gsus4</code> reminders until you decide.</div>
-        </div>
-        <div class="mission-cta"><span>▶ Run Interactive</span><span class="mono">Interactive</span></div>
-      </button>
-
-      <button id="demoMulti" class="mission-card">
-        <div>
-          <div class="mission-tag c-primary">Multi-Swarm Collision</div>
-          <div class="mission-title">4. Release Day (3 Swarms)</div>
-          <div class="mission-desc">Checkout Swarm finishes while Data Pipeline loses 5 workers in the same window. Kills own the downbeat; completions stagger <code>+1 beat</code> cleanly.</div>
-        </div>
-        <div class="mission-cta"><span>▶ Run Multi-Swarm</span><span class="mono">~14s</span></div>
-      </button>
-    </div>
-
-    <!-- Centerpiece: Live Agent Orchestra Stage -->
-    <div class="stage">
-      <!-- Acoustic Telemetry Strip -->
-      <div class="telemetry-strip">
-        <div class="heartbeat-panel">
-          <div id="pulseOrb" class="pulse-orb">
-            <div class="pulse-orb-core"></div>
-          </div>
-          <div class="hb-meta">
-            <div class="hb-phase">
-              <span id="phaseLabel">Dormant · True Silence</span>
-              <span id="bpmBadge" class="badge mono">— BPM</span>
-            </div>
-            <div id="scopeDetail" class="hb-sub">Select a real-world mission above to hear the swarm come alive.</div>
-          </div>
-        </div>
-
-        <div class="layers-viz">
-          <div id="boxHb" class="layer-box">
-            <div class="layer-head"><span>1. Heartbeat</span><span class="mono">Life</span></div>
-            <div id="valHb" class="layer-val">Silent</div>
-            <div class="meter-track"><div id="barHb" class="meter-fill" style="background:var(--primary);"></div></div>
-          </div>
-          <div id="boxFg" class="layer-box">
-            <div class="layer-head"><span>2. Key Cues</span><span class="mono">Attention</span></div>
-            <div id="valFg" class="layer-val">Waiting…</div>
-            <div class="meter-track"><div id="barFg" class="meter-fill" style="background:var(--success);"></div></div>
-          </div>
-          <div id="boxMist" class="layer-box">
-            <div class="layer-head"><span>3. Distant Mist</span><span class="mono">-32 dB</span></div>
-            <div id="valMist" class="layer-val">Idle</div>
-            <div class="meter-track"><div id="barMist" class="meter-fill" style="background:var(--mist);"></div></div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Interactive Human Approval Gate (shown during Demo 3) -->
-      <div id="gateBanner" class="gate-banner hidden">
-        <div>
-          <strong class="c-warning">● Human Approval Required — <code>release-bot</code> paused on <code>terraform apply --prod</code></strong>
-          <span id="backoffBadge" class="badge mono" style="margin-left:8px;">Next reminder: 4s</span>
-          <div style="font-size:0.82rem; color:var(--muted); margin-top:3px;">
-            Heartbeat slowed to a patient 0.75× pulse. Approve to resolve <code>Gsus4 → Cadd9</code> and finish the deploy.
-          </div>
-        </div>
-        <div style="display:flex; gap:8px;">
-          <button id="approveBtn" class="btn success">Approve Deploy</button>
-          <button id="denyBtn" class="btn danger">Abort &amp; Rest</button>
-        </div>
-      </div>
-
-      <!-- Live Agent Roster -->
-      <div class="roster-head">
-        <div>
-          <strong id="missionHeader">Active Swarm Roster</strong>
-          <span id="missionSub" class="subtitle" style="margin-left:8px; font-size:0.8rem;">Each card lights up with the exact audio layer it triggers.</span>
-        </div>
-        <span id="windowBadge" class="badge mono">Window W = 1100 ms</span>
-      </div>
-
-      <div id="agentGrid" class="roster-grid">
-        <!-- Populated dynamically per mission -->
-      </div>
-    </div>
-
-    <!-- Narrated Live Feed -->
-    <div class="narration-card">
-      <div style="display:flex; justify-content:space-between; align-items:center;">
-        <strong>What You're Hearing (Live Narration)</strong>
-        <span id="magBadge" class="badge mono">Ready</span>
-      </div>
-      <div id="narrationList" class="narration-list">
-        <div class="narration-row">
-          <span class="muted">Click any of the 4 real-world missions above to watch agents execute and hear how Agent Orchestra maps swarm telemetry into calm orchestral cues.</span>
-        </div>
-      </div>
-    </div>
-
-    <!-- Compact Footer -->
-    <div class="footer">
-      <div>48 kHz Web Audio physical-modeling preview · Same acoustic rules as the Rust <code>engine/core</code> &amp; <code>engine/dsp</code> crates.</div>
-      <div style="display:flex; gap:14px;">
-        <a href="https://github.com/bubotubero/agent-orchestra#readme" target="_blank" rel="noreferrer">README</a>
+      <nav class="header-links">
+        <a href="https://github.com/bubotubero/agent-orchestra" target="_blank" rel="noreferrer">GitHub</a>
+        <a href="https://github.com/bubotubero/agent-orchestra/tree/main/spec" target="_blank" rel="noreferrer">Spec</a>
         <a href="https://github.com/bubotubero/agent-orchestra/tree/main/decisions" target="_blank" rel="noreferrer">ADRs</a>
-        <a href="https://github.com/bubotubero/agent-orchestra/tree/main/spec" target="_blank" rel="noreferrer">Specs</a>
-        <a href="https://github.com/bubotubero/agent-orchestra/tree/main/engine/soundpacks" target="_blank" rel="noreferrer">Soundpacks</a>
+      </nav>
+    </header>
+
+    <!-- Minimal Control Bar -->
+    <section class="controls" aria-label="Score controls">
+      <div class="ctrl-group">
+        <button id="playBtn" class="play-btn">Play</button>
+        <div class="divider"></div>
+        <label class="agent-ctrl">
+          <span class="ctrl-label">Agents</span>
+          <input id="agentSlider" type="range" min="1" max="12" step="1" value="6" />
+          <span id="agentCount" class="agent-count">6</span>
+        </label>
       </div>
+
+      <div class="ctrl-group">
+        <div class="text-tabs" role="group" aria-label="Soundpack">
+          <button class="text-tab active" data-pack="chamber-orchestra">Chamber</button>
+          <button class="text-tab" data-pack="concert-harp-marimba">Harp</button>
+          <button class="text-tab" data-pack="warm-analog-ambient">Analog</button>
+        </div>
+        <div class="divider"></div>
+        <div class="text-tabs" role="group" aria-label="Audio mode">
+          <button class="text-tab active" data-mode="orchestra">Orchestra</button>
+          <button class="text-tab" data-mode="raw">Raw</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Live Musical Score / Staff -->
+    <section class="score-frame">
+      <div class="score-meta">
+        <div>
+          <strong id="phaseReadout">Dormant</strong>
+          <span id="scopeReadout" style="margin-left: 10px;">Swarm · 60 Hz · W=1100 ms</span>
+        </div>
+        <div id="tempoReadout">— BPM</div>
+      </div>
+
+      <div class="canvas-wrap">
+        <canvas id="scoreCanvas" height="320"></canvas>
+      </div>
+
+      <div class="score-footer">
+        <div class="legend">
+          <span><b class="g-mist">○</b> routine mist</span>
+          <span><b class="g-start">◎</b> start</span>
+          <span><b class="g-done">●</b> milestone</span>
+          <span><b class="g-block">◆</b> blocked</span>
+          <span><b class="g-kill">▲</b> kill / escalate</span>
+          <span><b>│</b> heartbeat</span>
+        </div>
+        <div id="modeNote">3-layer salience active</div>
+      </div>
+    </section>
+
+    <div class="live-line">
+      <span id="liveEventText">Ready — press Play to start a live randomized swarm session.</span>
+      <span id="liveLayerTag">—</span>
     </div>
 
-  </div>
+    <p class="note">
+      Every horizontal line is one agent; the bottom line is the living heartbeat. Routine file reads and edits appear as faint hollow marks and dissolve into a <em>-32 dB distant concert-hall mist</em>. Only milestones, human gates, and kill bursts cross into the foreground—aligned to the heartbeat downbeat.
+    </p>
+
+  </main>
 
   <script>
     // =========================================================================
-    // 1. DETERMINISTIC 48 kHz SYNTHESIS ENGINE (Same Spec as Rust engine/dsp)
+    // 1. 48 kHz PHYSICAL-MODELING WEB AUDIO ENGINE (Matches Rust engine/dsp)
     // =========================================================================
     const TABLE_SIZE = 4096;
     const KEYZONES = [65.41, 98.00, 146.83, 220.00, 329.63, 493.88];
-    const SCOPE_CFG = {
-      single:      { label: 'Single Agent',       defaultW: 600,  bodyHz: 72, bodyName: '72 Hz Cello Body' },
-      swarm:       { label: 'Active Swarm',       defaultW: 1100, bodyHz: 60, bodyName: '60 Hz Contrabass' },
-      multi_swarm: { label: 'Set of 3 Swarms',    defaultW: 1800, bodyHz: 48, bodyName: '48 Hz Hall Bass' }
-    };
-    const PRIORITY_RANK = { agent_killed: 1, escalate_human: 1, budget_critical: 2, blocked: 3, agent_completed: 4, startup: 5 };
     const PACKS = {
       'chamber-orchestra':    { hbStyle: 'felt-contrabass', warmthHz: 2600, fg: 'felt-piano',   swell: 'bowed-strings',  gravity: 'muted-horn-cello', mist: 'bowed-strings' },
       'concert-harp-marimba': { hbStyle: 'rosewood-gourd',  warmthHz: 2800, fg: 'karplus-harp', swell: 'karplus-harp',   gravity: 'rosewood-marimba', mist: 'karplus-harp' },
       'warm-analog-ambient':  { hbStyle: 'analog-sub',      warmthHz: 2100, fg: 'warm-rhodes',  swell: 'tape-polysynth', gravity: 'analog-brass',     mist: 'tape-polysynth' }
     };
-
-    let selectedPack = 'chamber-orchestra';
-    let selectedScope = 'swarm';
-    let currentWindowMs = 1100;
 
     function createPRNG(seed = 0xA6E4701) {
       let a = seed >>> 0;
@@ -399,13 +373,7 @@
     }
     function sCurve(t) { const c = Math.max(0, Math.min(1, t)); return 0.5 - 0.5 * Math.cos(Math.PI * c); }
     function proportionalM(x, ref = 9) { return Math.max(0, Math.min(1, Math.log2(1 + Math.max(1, x)) / Math.log2(1 + ref))); }
-
-    function computeHarmonicBaseMs(wMs) {
-      let t = wMs;
-      while (t < 800) t *= 2;
-      while (t > 1500) t /= 2;
-      return Math.round(t);
-    }
+    function computeHarmonicBaseMs(wMs) { let t = wMs; while (t < 800) t *= 2; while (t > 1500) t /= 2; return Math.round(t); }
 
     class Biquad {
       constructor(type, freq, Q = 0.707, gainDb = 0, sr = 48000) {
@@ -447,7 +415,7 @@
       return tbl[i0] + (pos - i0) * (tbl[(i0 + 1) & (TABLE_SIZE - 1)] - tbl[i0]);
     }
 
-    function bakeVoicePCM(sr, model, freq, durSec = 2.8) {
+    function bakeVoicePCM(sr, model, freq, durSec = 2.6) {
       const len = Math.floor(sr * durSec), outL = new Float32Array(len), outR = new Float32Array(len);
       const rng = createPRNG(Math.floor(freq * 100) + model.length * 997);
       if (model === 'felt-piano' || model === 'warm-rhodes') {
@@ -455,7 +423,7 @@
         const det = [-1.1, 0.0, 1.2].map(c => Math.pow(2, c / 1200)), ph = [rng(), rng(), rng()], atkS = Math.floor(0.022 * sr);
         for (let i = 0; i < len; i++) {
           const t = i / sr, atk = i < atkS ? sCurve(i / atkS) : 1.0, tail = i > len - 2400 ? sCurve((len - i) / 2400) : 1.0;
-          const morph = Math.exp(-t / 0.36), dec = Math.exp(-t / 1.95);
+          const morph = Math.exp(-t / 0.36), dec = Math.exp(-t / 1.9);
           let sL = 0, sR = 0;
           for (let s = 0; s < 3; s++) {
             ph[s] += (freq * det[s]) / sr;
@@ -468,7 +436,7 @@
         const N = Math.max(8, Math.round(sr / freq)), dL = new Float32Array(N), dR = new Float32Array(N);
         const exLP = new Biquad('lowpass', Math.min(2800, freq * 6.0), 0.7, 0, sr);
         for (let k = 0; k < N; k++) { const x = k / N; const tri = x < 0.26 ? x / 0.26 : (1 - x) / 0.74; const exc = exLP.process(tri * 0.68 + (rng() * 2 - 1) * 0.32); dL[k] = exc; dR[k] = exc * (0.97 + 0.05 * rng()); }
-        const damp = Math.pow(0.001, 1 / (freq * 3.3)), smooth = Math.max(0.14, 0.28 - freq / 3200);
+        const damp = Math.pow(0.001, 1 / (freq * 3.2)), smooth = Math.max(0.14, 0.28 - freq / 3200);
         let ptr = 0;
         for (let i = 0; i < len; i++) {
           const atk = i < 200 ? sCurve(i / 200) : 1.0, tail = i > len - 2400 ? sCurve((len - i) / 2400) : 1.0;
@@ -531,9 +499,6 @@
       return { outL, outR };
     }
 
-    // =========================================================================
-    // 2. THREE-LAYER AUDIO GRAPH
-    // =========================================================================
     let audioCtx = null, hbBus = null, fgBus = null, mistBus = null, mistDuck = null, hallConv = null, masterLPF = null, masterOut = null;
     const BUF_CACHE = new Map(), HB_CACHE = new Map();
 
@@ -576,174 +541,49 @@
       for (const z of KEYZONES) { const d = Math.abs(Math.log2(freq / z)); if (d < dist) { dist = d; best = z; } }
       const key = `${model}|${best}`;
       if (!BUF_CACHE.has(key)) {
-        const pcm = bakeVoicePCM(audioCtx.sampleRate, model, best, 2.8);
+        const pcm = bakeVoicePCM(audioCtx.sampleRate, model, best, 2.6);
         const ab = audioCtx.createBuffer(2, pcm.outL.length, audioCtx.sampleRate);
         ab.getChannelData(0).set(pcm.outL); ab.getChannelData(1).set(pcm.outR); BUF_CACHE.set(key, ab);
       }
       return { buf: BUF_CACHE.get(key), baseFreq: best };
     }
 
-    // =========================================================================
-    // 3. VISUAL AGENT ROSTER & ACOUSTIC TELEMETRY HELPERS
-    // =========================================================================
-    const PHASE_NAMES = {
-      0: 'Dormant · True Silence',
-      1: 'Phase 1 · Swarm Booting',
-      2: 'Phase 2 · Calm Flow',
-      3: 'Phase 3 · Milestone Reached',
-      4: 'Phase 4 · Waiting for Human',
-      5: 'Phase 5 · Distress Escalation',
-      6: 'Phase 6 · Mission Complete'
-    };
-
-    let agents = [];
-
-    function renderRoster(list) {
-      agents = list.map(a => ({ ...a }));
-      const grid = document.getElementById('agentGrid');
-      grid.innerHTML = '';
-      for (const a of agents) {
-        const card = document.createElement('div');
-        card.id = `agent-${a.id}`;
-        card.className = `agent-card state-${a.state}`;
-        card.innerHTML = `
-          <div class="agent-top">
-            <div class="agent-name"><span class="status-dot"></span><span>${a.name}</span></div>
-            <span class="badge mono" id="st-${a.id}">${a.badge}</span>
-          </div>
-          <div class="agent-role">${a.role}</div>
-          <div class="agent-action mono" id="act-${a.id}">${a.action}</div>
-          <div class="agent-sound" id="snd-${a.id}"><span>${a.sound}</span></div>
-        `;
-        grid.appendChild(card);
-      }
+    // Naive "Raw" beep for A/B contrast (demonstrates why ungrouped tool-call sonification is fatiguing)
+    function playRawBeep(freq = 660, dur = 0.08, gain = 0.16) {
+      if (!audioCtx) return;
+      const osc = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      const now = audioCtx.currentTime;
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, now);
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(gain, now + 0.006);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+      osc.connect(g); g.connect(masterOut);
+      osc.start(now); osc.stop(now + dur + 0.02);
     }
 
-    function updateAgent(id, { state, badge, action, sound, soundClass = '' }) {
-      const card = document.getElementById(`agent-${id}`);
-      if (!card) return;
-      if (state) card.className = `agent-card state-${state}`;
-      if (badge !== undefined) document.getElementById(`st-${id}`).textContent = badge;
-      if (action !== undefined) document.getElementById(`act-${id}`).textContent = action;
-      if (sound !== undefined) {
-        const el = document.getElementById(`snd-${id}`);
-        el.className = `agent-sound ${soundClass}`;
-        el.innerHTML = `<span>${sound}</span>`;
-      }
-    }
-
-    function pulseLayer(boxId, barId, valId, text, pct, litClass, holdMs = 650) {
-      const box = document.getElementById(boxId);
-      const bar = document.getElementById(barId);
-      document.getElementById(valId).textContent = text;
-      bar.style.width = `${pct}%`;
-      box.classList.add(litClass);
-      setTimeout(() => {
-        box.classList.remove(litClass);
-        bar.style.width = '12%';
-      }, holdMs);
-    }
-
-    function narrate(tag, text, detail, cls = 'c-primary') {
-      const list = document.getElementById('narrationList');
-      const row = document.createElement('div');
-      row.className = 'narration-row';
-      row.innerHTML = `<div><strong class="${cls}">[${tag}]</strong> ${text}</div><span class="muted mono">${detail}</span>`;
-      list.prepend(row);
-    }
-
-    // =========================================================================
-    // 4. MASTER HEARTBEAT CLOCK & DOWNBEAT FLUSH
-    // =========================================================================
-    let activePhase = 0;
-    let phaseMultiplier = 1.0;
-    let calmBeatsSinceDistress = 0;
-    let clockTimer = null;
-    let scenarioTimers = [];
-    let blockedTimer = null;
-    let blockedWaitSec = 4;
-    let activeSources = [];
-    let pendingSignals = {};
-    let deferredQueue = [];
-    let mistDucked = false;
-
-    function updateTelemetry() {
-      const baseMs = computeHarmonicBaseMs(currentWindowMs);
-      const effMs = Math.max(560, Math.min(1600, Math.round(baseMs / Math.max(0.5, phaseMultiplier))));
-      const bpm = Math.round(60000 / effMs);
-      const sc = SCOPE_CFG[selectedScope];
-      document.getElementById('phaseLabel').textContent = PHASE_NAMES[activePhase];
-      document.getElementById('bpmBadge').textContent = activePhase === 0 ? '— BPM' : `${bpm} BPM`;
-      document.getElementById('windowBadge').textContent = `Window W = ${currentWindowMs} ms`;
-      document.getElementById('scopeDetail').textContent = activePhase === 0
-        ? 'Select a real-world mission above to hear the swarm come alive.'
-        : `${sc.label} · ${sc.bodyName} · ${phaseMultiplier.toFixed(2)}× pulse`;
-      return effMs;
-    }
-
-    function setPhase(p) {
-      activePhase = p;
-      const orb = document.getElementById('pulseOrb');
-      orb.classList.remove('distress', 'blocked', 'success');
-      if (p === 5) orb.classList.add('distress');
-      else if (p === 4) orb.classList.add('blocked');
-      else if (p === 3 || p === 6) orb.classList.add('success');
-      updateTelemetry();
-    }
-
-    function fireHeartbeat(intensity = 0.85, dubGapSec = 0.24) {
+    function playMistSound(freq, pan) {
       ensureAudio();
-      const style = PACKS[selectedPack].hbStyle;
-      const bodyHz = SCOPE_CFG[selectedScope].bodyHz;
-      const key = `${style}|${bodyHz}|${dubGapSec.toFixed(2)}`;
-      if (!HB_CACHE.has(key)) {
-        const pcm = bakeHeartbeatPCM(audioCtx.sampleRate, style, bodyHz, dubGapSec);
-        const ab = audioCtx.createBuffer(2, pcm.outL.length, audioCtx.sampleRate);
-        ab.getChannelData(0).set(pcm.outL); ab.getChannelData(1).set(pcm.outR); HB_CACHE.set(key, ab);
+      if (audioMode === 'raw') {
+        playRawBeep(freq * 1.9, 0.075, 0.13);
+        return;
       }
-      const src = audioCtx.createBufferSource(); src.buffer = HB_CACHE.get(key);
-      const g = audioCtx.createGain(); g.gain.value = intensity;
-      const rev = audioCtx.createGain(); rev.gain.value = 0.16 * intensity;
-      src.connect(g); g.connect(hbBus); src.connect(rev); rev.connect(hallConv);
-      src.start(); activeSources.push(src);
-
-      const orb = document.getElementById('pulseOrb');
-      orb.classList.add('lub');
-      pulseLayer('boxHb', 'barHb', 'valHb', `${SCOPE_CFG[selectedScope].bodyHz} Hz Lub-Dub`, Math.min(100, Math.round(intensity * 78)), 'lit-hb', 240);
-      setTimeout(() => orb.classList.remove('lub'), 180);
-    }
-
-    function playMist(freq, pan = 0, agentId = null, fileLabel = '') {
-      ensureAudio();
       const { buf, baseFreq } = getCachedVoice(PACKS[selectedPack].mist, freq);
       const src = audioCtx.createBufferSource(); src.buffer = buf; src.playbackRate.value = freq / baseFreq;
       const env = audioCtx.createGain(), now = audioCtx.currentTime;
       env.gain.setValueAtTime(0.0001, now); env.gain.linearRampToValueAtTime(0.42, now + 0.55); env.gain.setTargetAtTime(0.0001, now + 0.70, 0.65);
       const panner = audioCtx.createStereoPanner(); panner.pan.value = pan;
       src.connect(env); env.connect(panner); panner.connect(mistBus);
-      src.start(now); src.stop(now + 3.0); activeSources.push(src);
-
-      pulseLayer('boxMist', 'barMist', 'valMist', mistDucked ? 'Ducked (-40 dB)' : `Soft wash · ${fileLabel || 'routine op'}`, mistDucked ? 20 : 48, 'lit-mist', 700);
-      if (agentId) {
-        updateAgent(agentId, { state: 'mist', badge: 'Working', action: fileLabel, sound: '~ Distant Mist (-32 dB)', soundClass: 's-mist' });
-        scenarioTimers.push(setTimeout(() => {
-          const card = document.getElementById(`agent-${agentId}`);
-          if (card && card.classList.contains('state-mist')) {
-            card.className = 'agent-card state-working';
-          }
-        }, 700));
-      }
+      src.start(now); src.stop(now + 2.8);
     }
 
-    function duckMist(on) {
-      mistDucked = on;
-      if (!audioCtx || !mistDuck) return;
-      mistDuck.gain.setTargetAtTime(on ? 0.38 : 1.0, audioCtx.currentTime, on ? 0.08 : 0.45);
-      document.getElementById('valMist').textContent = on ? 'Ducked -8 dB' : 'Active (-32 dB)';
-    }
-
-    function playFG(model, freqs, { gain = 0.62, staggerMs = 45, atkSec = 0.04, relSec = 2.5, pan = 0, wet = 0.42 } = {}) {
+    function playFGSound(model, freqs, { gain = 0.58, staggerMs = 45, atkSec = 0.04, relSec = 2.4, pan = 0, wet = 0.42 } = {}) {
       ensureAudio();
+      if (audioMode === 'raw') {
+        freqs.forEach((f, i) => setTimeout(() => playRawBeep(f * 1.6, 0.12, 0.22), i * 35));
+        return;
+      }
       freqs.forEach((f, idx) => {
         const { buf, baseFreq } = getCachedVoice(model, f);
         const src = audioCtx.createBufferSource(); src.buffer = buf; src.playbackRate.value = f / baseFreq;
@@ -755,321 +595,481 @@
         env.gain.setValueAtTime(0.0001, startAt); env.gain.linearRampToValueAtTime(peak, startAt + atkSec);
         env.gain.setTargetAtTime(0.0001, startAt + atkSec + 0.10, relSec * 0.34);
         src.connect(env); env.connect(panner); panner.connect(dry); dry.connect(fgBus); panner.connect(wNode); wNode.connect(hallConv);
-        src.start(startAt); src.stop(startAt + atkSec + relSec + 1.2); activeSources.push(src);
+        src.start(startAt); src.stop(startAt + atkSec + relSec + 1.0);
       });
     }
 
-    function executeSignalOnDownbeat(sig) {
-      const pack = PACKS[selectedPack];
-      const M = proportionalM(sig.count, 9);
-      const gainDb = M * 3.8;
-      const gainLin = 0.46 * Math.pow(10, gainDb / 20);
-
-      if (sig.type === 'agent_killed') {
-        duckMist(true);
-        calmBeatsSinceDistress = 0;
-        phaseMultiplier = sig.count === 1 ? 1.30 : (sig.count <= 4 ? 1.45 : 1.65);
-        setPhase(5);
-        const freqs = sig.count === 1 ? [196.00, 155.56] : (sig.count <= 4 ? [130.81, 196.00, 155.56] : [65.41, 98.00, 130.81, 155.56, 196.00]);
-        playFG(sig.count === 1 ? pack.swell : pack.gravity, freqs, { gain: gainLin, staggerMs: sig.count === 1 ? 110 : 38, atkSec: 0.14 + M * 0.14, relSec: 2.3 + M * 1.1, pan: sig.pan ?? -0.3, wet: 0.36 });
-        document.getElementById('barFg').style.background = 'var(--error)';
-        pulseLayer('boxFg', 'barFg', 'valFg', `Distress · ${sig.count} killed (M=${M.toFixed(2)})`, Math.round(45 + M * 55), 'lit-fg-err', 1200);
-        document.getElementById('magBadge').textContent = `Unified Cue · M(${sig.count}) = ${M.toFixed(2)} (+${gainDb.toFixed(1)} dB)`;
-        narrate('FOREGROUND CUE', `${sig.label} → collapsed into 1 weighted gesture on the Lub downbeat`, `M=${M.toFixed(2)} · Pulse ${phaseMultiplier.toFixed(2)}×`, 'c-error');
-      } else if (sig.type === 'agent_completed') {
-        const freqs = sig.count >= 4 ? [130.81, 196.00, 293.66, 329.63] : [261.63, 329.63, 392.00, 493.88];
-        playFG(pack.fg, freqs, { gain: 0.56, staggerMs: 65, atkSec: 0.03, relSec: 2.5, pan: sig.pan ?? 0.3, wet: 0.45 });
-        if (activePhase !== 5) { phaseMultiplier = 1.04; setPhase(3); }
-        document.getElementById('barFg').style.background = 'var(--success)';
-        pulseLayer('boxFg', 'barFg', 'valFg', `Cmaj9 · ${sig.label}`, 72, 'lit-fg', 1000);
-        document.getElementById('magBadge').textContent = `Milestone · Cmaj9`;
-        narrate('MILESTONE', `${sig.label} → warm Cmaj9 clue on the downbeat`, 'Foreground Layer 2', 'c-success');
-      }
-    }
-
-    function startMasterClock(initialPhase = 2, mult = 1.0) {
-      if (clockTimer) { clearTimeout(clockTimer); clockTimer = null; }
-      phaseMultiplier = mult;
-      setPhase(initialPhase);
-
-      function tickLub() {
-        if (activePhase === 0 || activePhase === 6) return;
-        const effMs = updateTelemetry();
-        const dubGap = Math.max(0.185, Math.min(0.31, (effMs / 1000) * 0.24));
-        const hbInt = activePhase === 5 ? 1.05 : (activePhase === 4 ? 0.68 : 0.78);
-        fireHeartbeat(hbInt, dubGap);
-
-        const keys = Object.keys(pendingSignals);
-        if (keys.length > 0) {
-          keys.sort((a, b) => (PRIORITY_RANK[a] || 9) - (PRIORITY_RANK[b] || 9));
-          const winnerKey = keys[0];
-          const winner = { type: winnerKey, ...pendingSignals[winnerKey] };
-          delete pendingSignals[winnerKey];
-          keys.slice(1).forEach(secKey => {
-            deferredQueue.push({ type: secKey, ...pendingSignals[secKey], label: `${pendingSignals[secKey].label} (staggered +1 beat)` });
-            delete pendingSignals[secKey];
-          });
-          executeSignalOnDownbeat(winner);
-        } else if (deferredQueue.length > 0) {
-          executeSignalOnDownbeat(deferredQueue.shift());
-        } else if (activePhase === 5) {
-          calmBeatsSinceDistress++;
-          if (calmBeatsSinceDistress >= 2) {
-            phaseMultiplier = 1.0 + (phaseMultiplier - 1.0) * 0.55;
-            if (phaseMultiplier <= 1.05) {
-              phaseMultiplier = 1.0;
-              duckMist(false);
-              setPhase(2);
-              narrate('RECOVERY', 'Swarm stabilized — Heartbeat eased back to calm 1.00× flow', 'Gradual 4-beat cooldown', 'c-success');
-            } else {
-              updateTelemetry();
-            }
-          }
-        } else if (activePhase === 3) {
-          phaseMultiplier = 1.0;
-          setPhase(2);
-        }
-
-        clockTimer = setTimeout(tickLub, updateTelemetry());
-      }
-      tickLub();
-    }
-
-    function queueSignal(type, count = 1, label = 'swarm', pan = 0) {
+    function fireHeartbeatSound(intensity, dubGapSec) {
+      if (audioMode === 'raw') return;
       ensureAudio();
-      if (activePhase === 0 || activePhase === 6) startMasterClock(2, 1.0);
-      if (!pendingSignals[type]) pendingSignals[type] = { count: 0, label, pan };
-      pendingSignals[type].count += count;
-    }
-
-    function triggerRitardandoComplete(summary) {
-      if (clockTimer) { clearTimeout(clockTimer); clockTimer = null; }
-      duckMist(false);
-      setPhase(6);
-      const baseMs = computeHarmonicBaseMs(currentWindowMs);
-      playFG(PACKS[selectedPack].swell, [130.81, 196.00, 293.66, 329.63], { gain: 0.55, staggerMs: 55, atkSec: 0.25, relSec: 2.8, wet: 0.48 });
-      document.getElementById('barFg').style.background = 'var(--success)';
-      pulseLayer('boxFg', 'barFg', 'valFg', 'Cadd9 · Mission Complete', 78, 'lit-fg', 1600);
-      fireHeartbeat(0.70, 0.26);
-      scenarioTimers.push(setTimeout(() => fireHeartbeat(0.42, 0.30), baseMs * 1.15));
-      scenarioTimers.push(setTimeout(() => {
-        fireHeartbeat(0.18, 0.34);
-        scenarioTimers.push(setTimeout(() => {
-          setPhase(0);
-          document.getElementById('valHb').textContent = 'Silent';
-          document.getElementById('valMist').textContent = 'Idle';
-          document.getElementById('magBadge').textContent = 'Complete · Dormant';
-        }, 950));
-      }, baseMs * 2.55));
-      narrate('COMPLETE', `${summary} → final Cadd9 chord & slowing Heartbeat fading to silence`, 'Phase 6 → Phase 0', 'c-success');
-    }
-
-    function stopAll() {
-      scenarioTimers.forEach(t => clearTimeout(t)); scenarioTimers = [];
-      if (clockTimer) { clearTimeout(clockTimer); clockTimer = null; }
-      if (blockedTimer) { clearTimeout(blockedTimer); blockedTimer = null; }
-      pendingSignals = {}; deferredQueue = [];
-      document.getElementById('gateBanner').classList.add('hidden');
-      document.querySelectorAll('.mission-card').forEach(c => c.classList.remove('running'));
-      duckMist(false);
-      phaseMultiplier = 1.0;
-      setPhase(0);
-      document.getElementById('valHb').textContent = 'Silent';
-      document.getElementById('valFg').textContent = 'Waiting…';
-      document.getElementById('valMist').textContent = 'Idle';
-      document.getElementById('barHb').style.width = '0%';
-      document.getElementById('barFg').style.width = '0%';
-      document.getElementById('barMist').style.width = '0%';
-      if (audioCtx && masterOut) {
-        masterOut.gain.setTargetAtTime(0.0001, audioCtx.currentTime, 0.14);
-        setTimeout(() => {
-          activeSources.forEach(s => { try { s.stop(); } catch (_) {} }); activeSources = [];
-          if (masterOut) masterOut.gain.setTargetAtTime(0.92, audioCtx.currentTime, 0.05);
-        }, 380);
+      const style = PACKS[selectedPack].hbStyle;
+      const bodyHz = currentScopeInfo().bodyHz;
+      const key = `${style}|${bodyHz}|${dubGapSec.toFixed(2)}`;
+      if (!HB_CACHE.has(key)) {
+        const pcm = bakeHeartbeatPCM(audioCtx.sampleRate, style, bodyHz, dubGapSec);
+        const ab = audioCtx.createBuffer(2, pcm.outL.length, audioCtx.sampleRate);
+        ab.getChannelData(0).set(pcm.outL); ab.getChannelData(1).set(pcm.outR); HB_CACHE.set(key, ab);
       }
+      const src = audioCtx.createBufferSource(); src.buffer = HB_CACHE.get(key);
+      const g = audioCtx.createGain(); g.gain.value = intensity;
+      const rev = audioCtx.createGain(); rev.gain.value = 0.16 * intensity;
+      src.connect(g); g.connect(hbBus); src.connect(rev); rev.connect(hallConv);
+      src.start();
     }
 
-    function launchDemo(btnId, scope, title, sub, fn) {
-      stopAll();
-      selectedScope = scope;
-      currentWindowMs = SCOPE_CFG[scope].defaultW;
-      document.getElementById(btnId).classList.add('running');
-      document.getElementById('missionHeader').textContent = title;
-      document.getElementById('missionSub').textContent = sub;
-      document.getElementById('narrationList').innerHTML = '';
-      setTimeout(() => { ensureAudio(); fn(); }, 150);
+    function duckMist(on) {
+      if (!audioCtx || !mistDuck) return;
+      mistDuck.gain.setTargetAtTime(on ? 0.38 : 1.0, audioCtx.currentTime, on ? 0.08 : 0.45);
     }
 
     // =========================================================================
-    // 5. FOUR REAL-WORLD AGENT SWARM DEMOS
+    // 2. LIVE RANDOMIZED SWARM SIMULATOR (Logically & Timely Reasonable)
     // =========================================================================
+    const AGENT_NAMES = [
+      'orch-01', 'auth-api', 'ui-shell', 'db-mig', 'test-run', 'sec-scan',
+      'indexer', 'cache-w', 'docs-gen', 'release', 'lint-bot', 'metrics'
+    ];
+    const ROUTINE_OPS = [
+      'read src/core/pulse.rs', 'edit src/auth/token.rs', 'grep "SessionId"',
+      'read Cargo.toml', 'edit ui/Score.tsx', 'run cargo check',
+      'read spec/02-window.md', 'edit migrations/004.sql', 'grep "AudioBackend"',
+      'read protocol/signal.json', 'run pytest tests/unit', 'edit src/reverb.rs'
+    ];
+    const MIST_NOTES = [130.81, 196.00, 261.63, 293.66, 329.63];
 
-    // DEMO 1: Ship OAuth2 Feature (Calm 6-Agent Swarm)
-    document.getElementById('demoShip').addEventListener('click', () => launchDemo(
-      'demoShip', 'swarm',
-      'Mission 1: Ship OAuth2 Feature (6-Agent Swarm)',
-      'Notice how 10+ routine file reads & edits stay softly in the background while milestones sing clearly.',
-      () => {
-        renderRoster([
-          { id: 'orch', name: 'orchestrator', role: 'Swarm Coordinator', state: 'working', badge: 'Booting', action: 'Spawning 5 specialist agents…', sound: '♪ Open Fifth Awakening' },
-          { id: 'auth', name: 'auth-api', role: 'Rust Backend', state: 'working', badge: 'Queued', action: 'Waiting for spec…', sound: 'Quiet' },
-          { id: 'ui',   name: 'ui-login', role: 'React Frontend', state: 'working', badge: 'Queued', action: 'Waiting for spec…', sound: 'Quiet' },
-          { id: 'db',   name: 'db-schema', role: 'Migrations', state: 'working', badge: 'Queued', action: 'Waiting for spec…', sound: 'Quiet' },
-          { id: 'test', name: 'test-runner', role: 'Integration Suite', state: 'working', badge: 'Queued', action: 'Standing by…', sound: 'Quiet' },
-          { id: 'docs', name: 'docs-writer', role: 'API Reference', state: 'working', badge: 'Queued', action: 'Standing by…', sound: 'Quiet' }
-        ]);
-        startMasterClock(1, 0.95);
-        playFG(PACKS[selectedPack].fg, [130.81, 196.00, 293.66], { gain: 0.56, staggerMs: 90, wet: 0.45 });
-        pulseLayer('boxFg', 'barFg', 'valFg', 'Open Fifth · Swarm Boot', 64, 'lit-fg', 1100);
-        narrate('STARTUP', 'Orchestrator spawned 6 agents → gentle open-fifth awakening chord', 'Phase 1 · 0.95× pulse', 'c-primary');
+    let isPlaying = false;
+    let agentCount = 6;
+    let selectedPack = 'chamber-orchestra';
+    let audioMode = 'orchestra';
+    let activePhase = 0; // 0..6
+    let phaseMultiplier = 1.0;
+    let calmBeatsSinceDistress = 0;
+    let pendingKeyEvent = null; // { kind, count, agentIdx, label }
+    let sessionStartPerf = 0;
+    let hbTimer = null;
+    let simTimer = null;
+    let beatCountInCycle = 0;
+    let blockedBeatsLeft = 0;
 
-        const mistOps = [
-          [1800, 'auth', 'Reading src/auth/jwt.rs', 196.00, -0.35],
-          [3000, 'ui',   'Editing components/LoginForm.tsx', 261.63, 0.30],
-          [4200, 'db',   'Drafting 004_oauth_tokens.sql', 130.81, -0.20],
-          [5400, 'auth', 'Implementing PKCE verifier', 293.66, -0.30],
-          [6600, 'ui',   'Wiring OAuth callback route', 329.63, 0.35],
-          [9400, 'test', 'Running cargo test auth::*', 196.00, 0.10],
-          [10800,'docs', 'Updating docs/oauth-flow.md', 261.63, 0.40],
-          [12200,'test', 'Verifying token refresh edge cases', 293.66, -0.15]
-        ];
-        scenarioTimers.push(setTimeout(() => {
-          phaseMultiplier = 1.0; setPhase(2);
-          updateAgent('orch', { state: 'working', badge: 'Monitoring', action: 'Tracking 5 active workers', sound: 'Heartbeat Layer 1' });
-          narrate('FLOW', 'Swarm entered calm flow — routine reads & edits dissolve into -32 dB Distant Mist', 'Zero foreground chatter', 'c-mist');
-        }, 1600));
+    // Visual score events: { tPerf, agentIdx (-1 for heartbeat), kind, label, count }
+    const scoreEvents = [];
+    const WINDOW_SPAN_MS = 16000; // 16 seconds visible on the staff
 
-        mistOps.forEach(([ms, id, label, freq, pan]) => {
-          scenarioTimers.push(setTimeout(() => playMist(freq, pan, id, label), ms));
-        });
+    function currentScopeInfo() {
+      if (agentCount === 1) return { name: 'Single Agent', bodyHz: 72, windowMs: 600 };
+      if (agentCount <= 8) return { name: 'Swarm', bodyHz: 60, windowMs: 1100 };
+      return { name: 'Multi-Swarm', bodyHz: 48, windowMs: 1800 };
+    }
 
-        scenarioTimers.push(setTimeout(() => {
-          updateAgent('auth', { state: 'done', badge: 'Done', action: 'OAuth2 API merged locally', sound: '♪ Milestone (Cmaj9)', soundClass: 's-fg' });
-          updateAgent('db',   { state: 'done', badge: 'Done', action: 'Migration verified', sound: '♪ Milestone (Cmaj9)', soundClass: 's-fg' });
-          queueSignal('agent_completed', 2, 'auth-api & db-schema finished', 0.25);
-        }, 7800));
+    function fmtTime(ms) {
+      const s = Math.floor(ms / 1000);
+      const m = Math.floor(s / 60);
+      const rem = (ms % 1000) / 100;
+      return `${String(m).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}.${Math.floor(rem)}`;
+    }
 
-        scenarioTimers.push(setTimeout(() => {
-          updateAgent('ui',   { state: 'done', badge: 'Done', action: 'Login UI passed checks', sound: '♪ Milestone (Cmaj9)', soundClass: 's-fg' });
-          updateAgent('test', { state: 'done', badge: 'Done', action: '42/42 integration tests green', sound: '♪ Milestone (Cmaj9)', soundClass: 's-fg' });
-          updateAgent('docs', { state: 'done', badge: 'Done', action: 'API docs updated', sound: '♪ Milestone (Cmaj9)', soundClass: 's-fg' });
-          queueSignal('agent_completed', 3, 'UI, tests & docs completed', 0.35);
-        }, 13800));
+    function setReadout(text, layerTag) {
+      const elapsed = isPlaying ? performance.now() - sessionStartPerf : 0;
+      document.getElementById('liveEventText').innerHTML = `<strong>${fmtTime(elapsed)}</strong> · ${text}`;
+      document.getElementById('liveLayerTag').textContent = layerTag;
+    }
 
-        scenarioTimers.push(setTimeout(() => {
-          updateAgent('orch', { state: 'done', badge: 'Complete', action: 'PR #42 ready for review', sound: '♪ Cadd9 Ritardando', soundClass: 's-fg' });
-          triggerRitardandoComplete('All 6 agents finished OAuth2 feature');
-        }, 16400));
+    function updateMeta() {
+      const info = currentScopeInfo();
+      const baseMs = computeHarmonicBaseMs(info.windowMs);
+      const effMs = Math.max(560, Math.min(1600, Math.round(baseMs / Math.max(0.5, phaseMultiplier))));
+      const bpm = Math.round(60000 / effMs);
+      const phaseNames = ['Dormant', 'Starting', 'Flow', 'Milestone', 'Blocked', 'Distress', 'Completed'];
+      document.getElementById('phaseReadout').textContent = phaseNames[activePhase];
+      document.getElementById('scopeReadout').textContent = `${info.name} · ${info.bodyHz} Hz · W=${info.windowMs} ms`;
+      document.getElementById('tempoReadout').textContent = isPlaying && activePhase > 0 ? `${bpm} BPM` : '— BPM';
+      return effMs;
+    }
+
+    function pushScoreEvent(agentIdx, kind, label = '', count = 1) {
+      const now = performance.now();
+      scoreEvents.push({ tPerf: now, agentIdx, kind, label, count });
+      const cutoff = now - WINDOW_SPAN_MS - 3000;
+      while (scoreEvents.length > 0 && scoreEvents[0].tPerf < cutoff) scoreEvents.shift();
+    }
+
+    function triggerDownbeatEvent(ev) {
+      const pack = PACKS[selectedPack];
+      const pan = agentCount === 1 ? 0 : ((ev.agentIdx / Math.max(1, agentCount - 1)) * 0.9 - 0.45);
+
+      if (ev.kind === 'start') {
+        activePhase = 1;
+        phaseMultiplier = 0.95;
+        playFGSound(pack.fg, [130.81, 196.00, 293.66], { gain: 0.54, staggerMs: 85, wet: 0.45, pan: 0 });
+        pushScoreEvent(0, 'start', 'boot', 1);
+        setReadout(`${AGENT_NAMES[0]} · session started (${agentCount} agent${agentCount > 1 ? 's' : ''})`, 'Foreground · Open 5th');
+      } else if (ev.kind === 'milestone') {
+        if (activePhase !== 5) { activePhase = 3; phaseMultiplier = 1.04; }
+        playFGSound(pack.fg, [261.63, 329.63, 392.00, 493.88], { gain: 0.54, staggerMs: 65, atkSec: 0.03, relSec: 2.3, pan, wet: 0.45 });
+        pushScoreEvent(ev.agentIdx, 'milestone', ev.label, ev.count);
+        setReadout(`${AGENT_NAMES[ev.agentIdx]} · ${ev.label}`, 'Foreground · Cmaj9');
+      } else if (ev.kind === 'blocked') {
+        duckMist(true);
+        activePhase = 4;
+        phaseMultiplier = 0.75;
+        blockedBeatsLeft = 4;
+        playFGSound(pack.fg, [196.00, 261.63, 293.66, 392.00], { gain: 0.52, staggerMs: 75, pan, wet: 0.46 });
+        pushScoreEvent(ev.agentIdx, 'blocked', 'approval', 1);
+        setReadout(`${AGENT_NAMES[ev.agentIdx]} · paused waiting for approval`, 'Foreground · Gsus4 (0.75×)');
+      } else if (ev.kind === 'kill') {
+        duckMist(true);
+        activePhase = 5;
+        calmBeatsSinceDistress = 0;
+        const M = proportionalM(ev.count, 9);
+        const gainDb = M * 3.8;
+        const gainLin = 0.46 * Math.pow(10, gainDb / 20);
+        phaseMultiplier = ev.count === 1 ? 1.30 : (ev.count <= 4 ? 1.45 : 1.65);
+        const freqs = ev.count === 1 ? [196.00, 155.56] : (ev.count <= 4 ? [130.81, 196.00, 155.56] : [65.41, 98.00, 130.81, 155.56, 196.00]);
+        playFGSound(ev.count === 1 ? pack.swell : pack.gravity, freqs, { gain: gainLin, staggerMs: ev.count === 1 ? 105 : 38, atkSec: 0.14 + M * 0.14, relSec: 2.2 + M * 1.0, pan, wet: 0.36 });
+        // Mark affected agent lines on the staff
+        for (let k = 0; k < Math.min(ev.count, agentCount); k++) {
+          const idx = (ev.agentIdx + k) % agentCount;
+          pushScoreEvent(idx, 'kill', k === 0 ? `×${ev.count}` : '', ev.count);
+        }
+        setReadout(`${ev.count} agent${ev.count > 1 ? 's' : ''} killed in window W → 1 unified cue`, `Foreground · M=${M.toFixed(2)}`);
+      } else if (ev.kind === 'complete') {
+        duckMist(false);
+        activePhase = 6;
+        phaseMultiplier = 0.82;
+        playFGSound(pack.swell, [130.81, 196.00, 293.66, 329.63], { gain: 0.54, staggerMs: 55, atkSec: 0.24, relSec: 2.8, wet: 0.48 });
+        pushScoreEvent(0, 'milestone', 'complete', 1);
+        setReadout(`Swarm run complete — ritardando to quiet rest`, 'Phase 6 · Cadd9');
       }
-    ));
+      updateMeta();
+    }
 
-    // DEMO 2: Runaway Loop & Proportional Swarm Kill (1 -> 3 -> 9 + Recovery)
-    document.getElementById('demoKill').addEventListener('click', () => launchDemo(
-      'demoKill', 'swarm',
-      'Mission 2: Runaway Migration Loop (Proportional 1 → 3 → 9 Kill)',
-      'Instead of 9 overlapping alarm bells, kills inside Window W merge into ONE proportionally heavier gesture.',
-      () => {
-        renderRoster([
-          { id: 'orch', name: 'orchestrator', role: 'Watchdog', state: 'working', badge: 'Guarding', action: 'Monitoring 12 migration workers', sound: 'Heartbeat Layer 1' },
-          { id: 'w1',   name: 'worker-01', role: 'Batch Shards A', state: 'working', badge: 'Running', action: 'Migrating shard 01…', sound: '~ Distant Mist', soundClass: 's-mist' },
-          { id: 'w2',   name: 'workers 02–04', role: 'Batch Shards B (×3)', state: 'working', badge: 'Running', action: 'Migrating shards 02–04…', sound: '~ Distant Mist', soundClass: 's-mist' },
-          { id: 'w3',   name: 'workers 05–13', role: 'Batch Shards C (×9)', state: 'working', badge: 'Running', action: 'Retrying deadlocked SQL…', sound: '~ Distant Mist', soundClass: 's-mist' },
-          { id: 'safe', name: 'health-check', role: 'Canary Probe', state: 'working', badge: 'Healthy', action: 'Latency nominal (14 ms)', sound: 'Quiet' }
-        ]);
-        startMasterClock(2, 1.0);
-        playMist(196.00, 0.2, 'w1', 'Migrating shard 01…');
-        narrate('FLOW', '12 workers running in parallel — watch how kill bursts scale proportionally', 'Window W = 1100 ms', 'c-primary');
+    function heartbeatTick() {
+      if (!isPlaying) return;
+      const effMs = updateMeta();
+      const dubGap = Math.max(0.185, Math.min(0.31, (effMs / 1000) * 0.24));
+      const hbInt = activePhase === 5 ? 1.02 : (activePhase === 4 ? 0.66 : 0.78);
+      fireHeartbeatSound(hbInt, dubGap);
+      pushScoreEvent(-1, 'heartbeat', '', 1);
+      beatCountInCycle++;
 
-        scenarioTimers.push(setTimeout(() => {
-          updateAgent('w1', { state: 'killed', badge: 'Killed (×1)', action: 'Terminated on timeout', sound: '▲ Light Cello Cue (M=0.30)', soundClass: 's-err' });
-          queueSignal('agent_killed', 1, '1 worker killed', -0.3);
-        }, 1400));
-
-        scenarioTimers.push(setTimeout(() => {
-          updateAgent('w2', { state: 'killed', badge: 'Killed (×3)', action: '3 workers terminated in deadlock', sound: '▲ Medium Horn Cue (M=0.60)', soundClass: 's-err' });
-          queueSignal('agent_killed', 3, '3 workers killed in 1 window', -0.35);
-        }, 6200));
-
-        scenarioTimers.push(setTimeout(() => {
-          updateAgent('w3', { state: 'killed', badge: 'Killed (×9)', action: '9 workers killed — loop halted!', sound: '▲ Deep Brass Warning (M=1.00)', soundClass: 's-err' });
-          updateAgent('orch', { state: 'working', badge: 'Stabilizing', action: 'Loop contained · cooling down…', sound: 'Pulse 1.65× → 1.00×', soundClass: 's-warn' });
-          queueSignal('agent_killed', 9, '9 workers killed in 1 window', -0.4);
-        }, 11200));
-      }
-    ));
-
-    // DEMO 3: Production Deploy Gate (Interactive)
-    document.getElementById('demoGate').addEventListener('click', () => launchDemo(
-      'demoGate', 'swarm',
-      'Mission 3: Production Deploy Gate (Interactive Human-in-the-Loop)',
-      'Listen to the Heartbeat slow to a calm, patient 0.75× waiting pulse while Gsus4 gently asks for your approval.',
-      () => {
-        renderRoster([
-          { id: 'build', name: 'ci-builder', role: 'Artifact Build', state: 'done', badge: 'Done', action: 'Docker image signed & pushed', sound: 'Completed', soundClass: 's-fg' },
-          { id: 'sec',   name: 'sec-scanner', role: 'Vulnerability Scan', state: 'done', badge: 'Done', action: '0 critical CVEs found', sound: 'Completed', soundClass: 's-fg' },
-          { id: 'rel',   name: 'release-bot', role: 'Prod Deployer', state: 'working', badge: 'Planning', action: 'Running terraform plan…', sound: '~ Distant Mist', soundClass: 's-mist' },
-          { id: 'obs',   name: 'canary-watch', role: 'Post-Deploy Probe', state: 'working', badge: 'Standby', action: 'Waiting for deploy…', sound: 'Quiet' }
-        ]);
-        startMasterClock(2, 1.0);
-        playMist(261.63, 0.25, 'rel', 'Running terraform plan…');
-        narrate('DEPLOY', 'release-bot finished terraform plan — approaching production gate…', 'Phase 2 · Calm Flow', 'c-primary');
-
-        scenarioTimers.push(setTimeout(() => {
-          duckMist(true);
-          phaseMultiplier = 0.75;
-          setPhase(4);
-          blockedWaitSec = 4;
-          document.getElementById('gateBanner').classList.remove('hidden');
-          updateAgent('rel', { state: 'blocked', badge: 'Blocked', action: 'Waiting approval: terraform apply --prod', sound: '‖ Floating Gsus4 (Backoff)', soundClass: 's-warn' });
-
-          function remind() {
-            document.getElementById('backoffBadge').textContent = `Next reminder: ${blockedWaitSec}s`;
-            playFG(PACKS[selectedPack].fg, [196.00, 261.63, 293.66, 392.00], { gain: 0.54, staggerMs: 75, pan: -0.3, wet: 0.46 });
-            document.getElementById('barFg').style.background = 'var(--warning)';
-            pulseLayer('boxFg', 'barFg', 'valFg', `Gsus4 · Approval Needed`, 66, 'lit-fg-warn', 1100);
-            document.getElementById('magBadge').textContent = `Blocked · Next reminder in ${blockedWaitSec}s`;
-            narrate('HUMAN GATE', `release-bot paused on prod deploy → floating Gsus4 reminder (backs off to ${Math.min(32, blockedWaitSec * 2)}s)`, 'Patient 0.75× pulse', 'c-warning');
-            const waitMs = blockedWaitSec * 1000;
-            blockedWaitSec = Math.min(32, blockedWaitSec * 2);
-            blockedTimer = setTimeout(remind, waitMs);
+      if (pendingKeyEvent) {
+        const ev = pendingKeyEvent;
+        pendingKeyEvent = null;
+        triggerDownbeatEvent(ev);
+      } else if (activePhase === 1) {
+        activePhase = 2; phaseMultiplier = 1.0; updateMeta();
+      } else if (activePhase === 3) {
+        activePhase = 2; phaseMultiplier = 1.0; updateMeta();
+      } else if (activePhase === 4) {
+        blockedBeatsLeft--;
+        if (blockedBeatsLeft <= 0) {
+          duckMist(false);
+          activePhase = 2; phaseMultiplier = 1.0;
+          playFGSound(PACKS[selectedPack].fg, [261.63, 329.63, 392.00], { gain: 0.44, staggerMs: 60, wet: 0.45 });
+          pushScoreEvent(0, 'milestone', 'approved', 1);
+          setReadout(`Human approved — swarm resumed flow`, 'Resolved · Cmaj');
+          updateMeta();
+        }
+      } else if (activePhase === 5) {
+        calmBeatsSinceDistress++;
+        if (calmBeatsSinceDistress >= 2) {
+          phaseMultiplier = 1.0 + (phaseMultiplier - 1.0) * 0.52;
+          if (phaseMultiplier <= 1.05) {
+            phaseMultiplier = 1.0;
+            duckMist(false);
+            activePhase = 2;
+            setReadout(`Pulse cooled down smoothly back to flow`, 'Recovery complete');
           }
-          remind();
-        }, 1600));
+          updateMeta();
+        }
+      } else if (activePhase === 6) {
+        // Brief rest then begin a fresh logical session cycle
+        activePhase = 2;
+        phaseMultiplier = 1.0;
+        beatCountInCycle = 0;
+        pendingKeyEvent = { kind: 'start', count: 1, agentIdx: 0, label: 'boot' };
+        hbTimer = setTimeout(heartbeatTick, effMs * 2.2);
+        return;
       }
-    ));
 
-    // DEMO 4: Multi-Swarm Release Day (3 Swarms + Collision Staggering)
-    document.getElementById('demoMulti').addEventListener('click', () => launchDemo(
-      'demoMulti', 'multi_swarm',
-      'Mission 4: Multi-Swarm Release Day (48 Hz Hall Bass · Collision Staggering)',
-      'Notice the deeper 48 Hz heartbeat for multi-swarm scope, and how simultaneous kills + completions stagger +1 beat so chords never clash.',
-      () => {
-        renderRoster([
-          { id: 'swA', name: 'Checkout Swarm', role: '4 Agents · Payments', state: 'working', badge: 'Finishing', action: 'Running final E2E suite…', sound: '~ Distant Mist', soundClass: 's-mist' },
-          { id: 'swB', name: 'Search Swarm', role: '5 Agents · Indexing', state: 'working', badge: 'Healthy', action: 'Rebuilding vector shards…', sound: '~ Distant Mist', soundClass: 's-mist' },
-          { id: 'swC', name: 'Data Pipeline Swarm', role: '6 Agents · ETL', state: 'working', badge: 'Unstable', action: 'Schema mismatch on worker pool…', sound: '~ Distant Mist', soundClass: 's-mist' }
-        ]);
-        startMasterClock(2, 1.0);
-        playMist(130.81, -0.35, 'swA', 'Running final E2E suite…');
-        playMist(196.00, 0.35, 'swB', 'Rebuilding vector shards…');
-        narrate('MULTI-SWARM', '3 concurrent swarms monitored together → Heartbeat pitch deepens to 48 Hz Hall Bass', 'Window W = 1800 ms', 'c-primary');
-
-        scenarioTimers.push(setTimeout(() => {
-          updateAgent('swA', { state: 'done', badge: '4/4 Done', action: 'Checkout release verified!', sound: '♪ Staggered +1 Beat (Cmaj9)', soundClass: 's-fg' });
-          updateAgent('swC', { state: 'killed', badge: '5 Killed!', action: '5 ETL workers crashed on schema drift', sound: '▲ Priority Lub Downbeat (M=0.78)', soundClass: 's-err' });
-          queueSignal('agent_completed', 4, 'Checkout Swarm (4/4 done)', -0.4);
-          queueSignal('agent_killed', 5, 'Data Pipeline Swarm (5 killed!)', 0.45);
-          narrate('COLLISION', 'Kills AND completions arrived in the exact same window — kills claim Lub, completions stagger cleanly +1 beat!', 'Zero harmonic clash', 'c-warning');
-        }, 1700));
+      // Logically spaced lifecycle moments inside each ~22-beat cycle
+      if (activePhase === 2 && !pendingKeyEvent) {
+        if (beatCountInCycle === 7 || beatCountInCycle === 16) {
+          const idx = Math.floor(Math.random() * agentCount);
+          pendingKeyEvent = { kind: 'milestone', count: 1, agentIdx: idx, label: beatCountInCycle === 7 ? 'tests green' : 'pr ready' };
+        } else if (beatCountInCycle === 12) {
+          const r = Math.random();
+          const idx = Math.floor(Math.random() * agentCount);
+          if (r < 0.55) {
+            const maxK = Math.min(agentCount, Math.random() < 0.45 ? 1 : (agentCount >= 5 ? Math.min(agentCount, 3 + Math.floor(Math.random() * 4)) : agentCount));
+            pendingKeyEvent = { kind: 'kill', count: Math.max(1, maxK), agentIdx: idx, label: 'kill' };
+          } else {
+            pendingKeyEvent = { kind: 'blocked', count: 1, agentIdx: idx, label: 'gate' };
+          }
+        } else if (beatCountInCycle >= 21) {
+          pendingKeyEvent = { kind: 'complete', count: 1, agentIdx: 0, label: 'done' };
+        }
       }
-    ));
+
+      hbTimer = setTimeout(heartbeatTick, updateMeta());
+    }
+
+    function scheduleRoutineMist() {
+      if (!isPlaying) return;
+      // Scale routine cadence gently with agentCount so it stays realistic, never spammy
+      const baseDelay = Math.max(380, 1450 - agentCount * 75);
+      const jitter = Math.random() * 650;
+      simTimer = setTimeout(() => {
+        if (!isPlaying) return;
+        if (activePhase === 2 || activePhase === 3) {
+          const idx = Math.floor(Math.random() * agentCount);
+          const op = ROUTINE_OPS[Math.floor(Math.random() * ROUTINE_OPS.length)];
+          const note = MIST_NOTES[Math.floor(Math.random() * MIST_NOTES.length)];
+          const pan = agentCount === 1 ? 0 : ((idx / Math.max(1, agentCount - 1)) * 0.8 - 0.4);
+          playMistSound(note, pan);
+          pushScoreEvent(idx, 'mist', op, 1);
+          setReadout(`${AGENT_NAMES[idx]} · ${op}`, audioMode === 'raw' ? 'Raw · Foreground Beep' : 'Distant Mist · -32 dB');
+        }
+        scheduleRoutineMist();
+      }, baseDelay + jitter);
+    }
+
+    function startSession() {
+      ensureAudio();
+      isPlaying = true;
+      sessionStartPerf = performance.now();
+      beatCountInCycle = 0;
+      activePhase = 1;
+      phaseMultiplier = 0.95;
+      pendingKeyEvent = { kind: 'start', count: 1, agentIdx: 0, label: 'boot' };
+      document.getElementById('playBtn').textContent = 'Pause';
+      document.getElementById('playBtn').classList.add('playing');
+      heartbeatTick();
+      scheduleRoutineMist();
+    }
+
+    function stopSession() {
+      isPlaying = false;
+      if (hbTimer) { clearTimeout(hbTimer); hbTimer = null; }
+      if (simTimer) { clearTimeout(simTimer); simTimer = null; }
+      pendingKeyEvent = null;
+      activePhase = 0;
+      phaseMultiplier = 1.0;
+      duckMist(false);
+      document.getElementById('playBtn').textContent = 'Play';
+      document.getElementById('playBtn').classList.remove('playing');
+      updateMeta();
+      setReadout('Paused — press Play to resume.', '—');
+    }
 
     // =========================================================================
-    // 6. INTERACTIVE CONTROLS
+    // 3. MUSICAL SCORE / STAFF CANVAS RENDERER (60 fps crisp HiDPI)
     // =========================================================================
-    document.querySelectorAll('.pill-btn').forEach(btn => {
+    const canvas = document.getElementById('scoreCanvas');
+    const ctx = canvas.getContext('2d');
+
+    function resizeCanvas() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const rowH = Math.max(24, Math.min(34, Math.floor(290 / (agentCount + 1))));
+      const h = Math.max(220, (agentCount + 1) * rowH + 46);
+      canvas.style.height = `${h}px`;
+      canvas.width = Math.floor(rect.width * dpr);
+      canvas.height = Math.floor(h * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    function drawScore() {
+      const w = canvas.clientWidth;
+      const h = canvas.clientHeight;
+      ctx.clearRect(0, 0, w, h);
+
+      const leftMargin = 86;
+      const rightPad = 24;
+      const topPad = 24;
+      const bottomPad = 22;
+      const staffWidth = w - leftMargin - rightPad;
+      const playheadX = leftMargin + staffWidth * 0.86;
+
+      const totalRows = agentCount + 1; // agents + heartbeat row
+      const usableH = h - topPad - bottomPad;
+      const rowStep = usableH / totalRows;
+
+      const rowY = (idx) => {
+        if (idx === -1) return topPad + (totalRows - 0.5) * rowStep;
+        return topPad + (idx + 0.5) * rowStep;
+      };
+
+      // Subtle vertical measure bars scrolling gently
+      const now = performance.now();
+      const pxPerMs = (playheadX - leftMargin) / (WINDOW_SPAN_MS * 0.86);
+      const beatMs = computeHarmonicBaseMs(currentScopeInfo().windowMs);
+      ctx.strokeStyle = 'rgba(22, 21, 19, 0.055)';
+      ctx.lineWidth = 1;
+      const firstBar = Math.floor((now - WINDOW_SPAN_MS) / (beatMs * 4)) * (beatMs * 4);
+      for (let t = firstBar; t < now + 3000; t += beatMs * 4) {
+        const x = playheadX - (now - t) * pxPerMs;
+        if (x >= leftMargin && x <= w - rightPad) {
+          ctx.beginPath();
+          ctx.moveTo(x, topPad - 6);
+          ctx.lineTo(x, h - bottomPad + 4);
+          ctx.stroke();
+        }
+      }
+
+      // Draw horizontal staff lines (1 per agent + heartbeat)
+      ctx.font = '11px "IBM Plex Mono", ui-monospace, monospace';
+      ctx.textBaseline = 'middle';
+      for (let i = 0; i < agentCount; i++) {
+        const y = rowY(i);
+        ctx.strokeStyle = '#ddd7ca';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(leftMargin, y);
+        ctx.lineTo(w - rightPad, y);
+        ctx.stroke();
+
+        ctx.fillStyle = '#57534e';
+        ctx.textAlign = 'right';
+        ctx.fillText(AGENT_NAMES[i], leftMargin - 12, y);
+      }
+
+      // Separator above heartbeat staff
+      const hbSepY = topPad + agentCount * rowStep;
+      ctx.strokeStyle = '#c8c1b2';
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.moveTo(leftMargin, hbSepY);
+      ctx.lineTo(w - rightPad, hbSepY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Heartbeat line
+      const hbY = rowY(-1);
+      ctx.strokeStyle = '#cfc9ba';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(leftMargin, hbY);
+      ctx.lineTo(w - rightPad, hbY);
+      ctx.stroke();
+      ctx.fillStyle = '#161513';
+      ctx.textAlign = 'right';
+      ctx.fillText('heartbeat', leftMargin - 12, hbY);
+
+      // Vertical "NOW" playhead
+      ctx.strokeStyle = '#161513';
+      ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      ctx.moveTo(playheadX, topPad - 10);
+      ctx.lineTo(playheadX, h - bottomPad + 6);
+      ctx.stroke();
+
+      ctx.fillStyle = '#8c857b';
+      ctx.textAlign = 'center';
+      ctx.font = '9.5px "IBM Plex Mono", ui-monospace, monospace';
+      ctx.fillText('NOW', playheadX, topPad - 16);
+
+      // Draw scrolling score notes
+      for (const ev of scoreEvents) {
+        if (ev.agentIdx >= agentCount) continue;
+        const ageMs = now - ev.tPerf;
+        const x = playheadX - ageMs * pxPerMs;
+        if (x < leftMargin - 8 || x > w - rightPad + 8) continue;
+
+        const fade = Math.max(0.15, Math.min(1, (x - leftMargin) / 70));
+        const y = rowY(ev.agentIdx);
+        const fresh = ageMs < 450 ? 1 - ageMs / 450 : 0;
+
+        ctx.save();
+        ctx.globalAlpha = fade;
+
+        if (ev.kind === 'heartbeat') {
+          const tickH = 7 + fresh * 5;
+          ctx.strokeStyle = '#161513';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(x, y - tickH);
+          ctx.lineTo(x, y + tickH);
+          ctx.stroke();
+        } else if (ev.kind === 'mist') {
+          ctx.strokeStyle = audioMode === 'raw' ? '#9a3412' : '#78716c';
+          ctx.fillStyle = '#faf9f5';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.arc(x, y, 3.2 + fresh * 1.4, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        } else if (ev.kind === 'start') {
+          ctx.strokeStyle = '#161513';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(x, y, 5.5 + fresh * 2, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.fillStyle = '#161513';
+          ctx.beginPath();
+          ctx.arc(x, y, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (ev.kind === 'milestone') {
+          ctx.fillStyle = '#2f5e4e';
+          ctx.beginPath();
+          ctx.arc(x, y, 4.6 + fresh * 2, 0, Math.PI * 2);
+          ctx.fill();
+          if (ev.label) {
+            ctx.font = '10px "IBM Plex Mono", ui-monospace, monospace';
+            ctx.textAlign = 'left';
+            ctx.fillText(ev.label, x + 8, y - 6);
+          }
+        } else if (ev.kind === 'blocked') {
+          const r = 5.5 + fresh * 2;
+          ctx.fillStyle = '#a16207';
+          ctx.beginPath();
+          ctx.moveTo(x, y - r);
+          ctx.lineTo(x + r, y);
+          ctx.lineTo(x, y + r);
+          ctx.lineTo(x - r, y);
+          ctx.closePath();
+          ctx.fill();
+          ctx.font = '10px "IBM Plex Mono", ui-monospace, monospace';
+          ctx.textAlign = 'left';
+          ctx.fillText('gate', x + 8, y - 6);
+        } else if (ev.kind === 'kill') {
+          const r = 6 + fresh * 2.2;
+          ctx.fillStyle = '#9a3412';
+          ctx.beginPath();
+          ctx.moveTo(x, y - r);
+          ctx.lineTo(x + r * 0.9, y + r * 0.75);
+          ctx.lineTo(x - r * 0.9, y + r * 0.75);
+          ctx.closePath();
+          ctx.fill();
+          if (ev.label) {
+            ctx.font = '10px "IBM Plex Mono", ui-monospace, monospace';
+            ctx.textAlign = 'left';
+            ctx.fillText(ev.label, x + 8, y - 6);
+          }
+        }
+        ctx.restore();
+      }
+
+      requestAnimationFrame(drawScore);
+    }
+
+    // =========================================================================
+    // 4. UI WIRING
+    // =========================================================================
+    document.getElementById('playBtn').addEventListener('click', () => {
+      if (isPlaying) stopSession(); else startSession();
+    });
+
+    document.getElementById('agentSlider').addEventListener('input', (e) => {
+      agentCount = Number(e.target.value);
+      document.getElementById('agentCount').textContent = String(agentCount);
+      resizeCanvas();
+      updateMeta();
+    });
+
+    document.querySelectorAll('[data-pack]').forEach(btn => {
       btn.addEventListener('click', () => {
-        document.querySelectorAll('.pill-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('[data-pack]').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
         selectedPack = btn.getAttribute('data-pack');
         if (audioCtx && masterLPF) {
@@ -1078,31 +1078,24 @@
       });
     });
 
-    document.getElementById('approveBtn').addEventListener('click', () => {
-      if (blockedTimer) { clearTimeout(blockedTimer); blockedTimer = null; }
-      document.getElementById('gateBanner').classList.add('hidden');
-      updateAgent('rel', { state: 'done', badge: 'Deployed', action: 'Production rollout succeeded', sound: '♪ Resolved Cadd9', soundClass: 's-fg' });
-      updateAgent('obs', { state: 'done', badge: 'Verified', action: 'Canary 200 OK · 0 errors', sound: '♪ Mission Complete', soundClass: 's-fg' });
-      triggerRitardandoComplete('Production deploy approved & verified');
+    document.querySelectorAll('[data-mode]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('[data-mode]').forEach(b => b.classList.remove('active', 'raw-mode'));
+        btn.classList.add('active');
+        audioMode = btn.getAttribute('data-mode');
+        if (audioMode === 'raw') {
+          btn.classList.add('raw-mode');
+          document.getElementById('modeNote').textContent = 'Raw mode — every routine tool call beeps';
+        } else {
+          document.getElementById('modeNote').textContent = '3-layer salience active';
+        }
+      });
     });
 
-    document.getElementById('denyBtn').addEventListener('click', () => {
-      if (blockedTimer) { clearTimeout(blockedTimer); blockedTimer = null; }
-      document.getElementById('gateBanner').classList.add('hidden');
-      updateAgent('rel', { state: 'killed', badge: 'Aborted', action: 'Deploy canceled by human', sound: 'Soft Minor Rest', soundClass: 's-warn' });
-      playFG(PACKS[selectedPack].swell, [146.83, 174.61, 220.00], { gain: 0.50, staggerMs: 70, wet: 0.48 });
-      triggerRitardandoComplete('Production deploy safely aborted');
-    });
-
-    document.getElementById('stopBtn').addEventListener('click', stopAll);
-
-    // Render idle preview roster on initial load so the page immediately communicates what it does!
-    renderRoster([
-      { id: 'orch', name: 'orchestrator', role: 'Swarm Coordinator', state: 'working', badge: 'Ready', action: 'Click Mission 1–4 above to start…', sound: 'Layer 1 · Heartbeat' },
-      { id: 'auth', name: 'auth-api', role: 'Rust Backend', state: 'working', badge: 'Idle', action: 'Routine reads & edits → soft mist', sound: 'Layer 3 · Distant Mist' },
-      { id: 'ui',   name: 'ui-login', role: 'React Frontend', state: 'working', badge: 'Idle', action: 'Task milestones → warm Cmaj9', sound: 'Layer 2 · Key Cues' },
-      { id: 'rel',  name: 'release-bot', role: 'Prod Deployer', state: 'working', badge: 'Idle', action: 'Human gates → patient Gsus4', sound: 'Layer 2 · Human Gate' }
-    ]);
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+    updateMeta();
+    requestAnimationFrame(drawScore);
   </script>
 </body>
 </html>
