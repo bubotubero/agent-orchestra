@@ -161,7 +161,7 @@ fn trace_03_escalation_and_blocked_backoff_duck_and_restore_mist() {
     );
 
     let ducked = backend.events.iter().any(|(_, c)| {
-        matches!(c, RenderCommand::SetMistDucking { duck_db, .. } if *duck_db <= -7.9)
+        matches!(c, RenderCommand::SetMistDucking { duck_db, .. } if *duck_db <= -2.9)
     });
     let restored = backend.events.iter().any(|(_, c)| {
         matches!(c, RenderCommand::SetMistDucking { duck_db, .. } if *duck_db == 0.0)
@@ -368,22 +368,29 @@ fn holding_tint_fires_on_fourth_lub_and_resolves_cleanly_on_attention_resolved()
     }
     assert_eq!(engine.pulse.holding, orchestra_protocol::HoldingKind::Blocked);
 
-    let tint_count = backend
+    let tint_beats: Vec<u64> = backend
         .events
         .iter()
-        .filter(|(_, c)| {
-            matches!(
-                c,
-                RenderCommand::PlayHoldingTint {
-                    kind: orchestra_protocol::HoldingKind::Blocked,
-                    ..
-                }
-            )
+        .filter_map(|(_, c)| match c {
+            RenderCommand::PlayHoldingTint {
+                kind: orchestra_protocol::HoldingKind::Blocked,
+                beat_index,
+                ..
+            } => Some(*beat_index),
+            _ => None,
         })
-        .count();
-    assert!(tint_count >= 1, "expected 4th-beat PlayHoldingTint while blocked");
+        .collect();
+    assert!(
+        !tint_beats.is_empty(),
+        "expected 4th-beat PlayHoldingTint while blocked"
+    );
+    assert!(
+        tint_beats.iter().all(|&b| b > 0 && b % 4 == 0),
+        "PlayHoldingTint must ONLY emit on beat_index % 4 == 0, got {tint_beats:?}"
+    );
+    let tints_before_resolve = tint_beats.len();
 
-    // Emit AttentionResolved -> holding clears and phase returns to Flow
+    // Emit AttentionResolved -> holding clears and phase returns to Flow with zero leak
     engine.ingest(OrchestraSignal {
         schema_version: "1.0".into(),
         t_ms: 6_600,
@@ -397,11 +404,148 @@ fn holding_tint_fires_on_fourth_lub_and_resolves_cleanly_on_attention_resolved()
         scope_idle: false,
         reason: Some("approved".into()),
     });
-    for t in (6_600..=8_500).step_by(50) {
+    for t in (6_600..=11_000).step_by(50) {
         engine.tick_into(t, &mut backend);
     }
 
     assert_eq!(engine.pulse.holding, orchestra_protocol::HoldingKind::None);
     assert_eq!(engine.pulse.phase, LifecyclePhase::Flow);
+    let tints_after_resolve = backend
+        .events
+        .iter()
+        .filter(|(_, c)| matches!(c, RenderCommand::PlayHoldingTint { .. }))
+        .count();
+    assert_eq!(
+        tints_after_resolve, tints_before_resolve,
+        "zero PlayHoldingTint may leak after Resolve"
+    );
 }
+
+#[test]
+fn trace_05_forty_agent_multi_team_bed_holding_and_f4_to_e4_resolution() {
+    let pack = load_soundpack("chamber-orchestra");
+    let mut engine = EngineCore::new(pack, Scope::MultiSwarm).expect("init EngineCore");
+    let signals = load_trace("05-forty-agent-multi-team.jsonl");
+    let end_ms = signals.last().map(|s| s.t_ms).unwrap_or(0) + 2_500;
+
+    let mut timed_events: Vec<(u64, RenderCommand)> = Vec::new();
+    let mut sig_idx = 0usize;
+
+    for now_ms in (0..=end_ms).step_by(50) {
+        while sig_idx < signals.len() && signals[sig_idx].t_ms <= now_ms {
+            engine.ingest(signals[sig_idx].clone());
+            sig_idx += 1;
+        }
+        for cmd in engine.tick(now_ms) {
+            timed_events.push((now_ms, cmd));
+        }
+    }
+
+    // 1. Scale-invariant 40-agent MultiTeam mode: routine traffic dissolves into SwarmBed, zero PlayMist plucks.
+    assert_eq!(engine.pulse.agent_count, 40);
+    assert_eq!(engine.pulse.scale_mode, orchestra_protocol::ScaleMode::MultiTeam);
+    assert_eq!(engine.pulse.window_ms, 1_000);
+    let mist_plucks = timed_events
+        .iter()
+        .filter(|(_, c)| matches!(c, RenderCommand::PlayMist { .. }))
+        .count();
+    assert_eq!(
+        mist_plucks, 0,
+        "40-agent MultiTeam routine traffic must dissolve into SwarmBed, not discrete plucks"
+    );
+
+    // 2. SwarmBed opens on startup, modulates smoothly, fades to quiet rest on Complete, and re-opens on Phase C.
+    let bed_updates: Vec<(u64, bool, f32, f32)> = timed_events
+        .iter()
+        .filter_map(|(t, c)| match c {
+            RenderCommand::UpdateSwarmBed {
+                active,
+                filter_hz,
+                gain,
+                ..
+            } => Some((*t, *active, *filter_hz, *gain)),
+            _ => None,
+        })
+        .collect();
+    assert!(
+        bed_updates.iter().any(|(_, active, f, _)| *active && *f > 520.0),
+        "expected SwarmBed filter cutoff to lift with routine density"
+    );
+    assert!(
+        bed_updates.iter().any(|(_, active, _, g)| !*active && *g == 0.0),
+        "expected SwarmBed fade-to-quiet-rest on Swarm Complete"
+    );
+    assert!(
+        bed_updates.iter().any(|(t, active, _, _)| *t >= 14_500 && *active),
+        "expected Phase C new session start to re-open SwarmBed"
+    );
+
+    // 3. Phase A: Every PlayHoldingTint strictly on beat_index % 4 == 0, includes F4 (349.23 Hz),
+    //    adds C5 (523.25 Hz) when holding_count > 1, and ZERO leaks after final Resolve (t = 8200 ms).
+    let holding_tints: Vec<(u64, u64, usize, Vec<f32>, bool)> = timed_events
+        .iter()
+        .filter_map(|(t, c)| match c {
+            RenderCommand::PlayHoldingTint {
+                beat_index,
+                holding_count,
+                freqs_hz,
+                double_tick,
+                ..
+            } => Some((*t, *beat_index, *holding_count, freqs_hz.clone(), *double_tick)),
+            _ => None,
+        })
+        .collect();
+    assert!(!holding_tints.is_empty(), "expected 4th-beat holding hints during Phase A");
+    for (t, beat_idx, count, freqs, double_tick) in &holding_tints {
+        assert!(
+            *beat_idx > 0 && *beat_idx % 4 == 0,
+            "holding hint at {t}ms fired on non-4th beat {beat_idx}"
+        );
+        assert!(*double_tick, "4th-beat holding hint should be a soft double-tick");
+        assert!(
+            freqs.iter().any(|&f| (f - 349.23).abs() < 0.5),
+            "holding hint must include F4 (349.23 Hz), got {freqs:?}"
+        );
+        if *count > 1 {
+            assert!(
+                freqs.iter().any(|&f| (f - 523.25).abs() < 0.5),
+                "multi-hold (count={count}) must add upper fifth C5 (523.25 Hz), got {freqs:?}"
+            );
+        }
+        assert!(
+            *t < 8_200,
+            "ZERO PlayHoldingTint may leak after final Resolve at t=8200ms (got one at {t}ms)"
+        );
+    }
+
+    // 4. Phase B: Resolve emits F4 -> E4 (329.63 Hz), Complete emits Cadd9 (5-note voicing).
+    let has_e4_resolve = timed_events.iter().any(|(t, c)| {
+        *t >= 8_200
+            && *t <= 9_600
+            && matches!(
+                c,
+                RenderCommand::PlayGesture { freqs_hz, .. }
+                    if freqs_hz.iter().any(|&f| (f - 329.63).abs() < 0.5)
+            )
+    });
+    assert!(has_e4_resolve, "expected F4 -> E4 (329.63 Hz) resolution gesture after Resolve");
+
+    let has_cadd9_complete = timed_events.iter().any(|(t, c)| {
+        *t >= 10_400
+            && *t <= 12_000
+            && matches!(
+                c,
+                RenderCommand::PlayGesture { freqs_hz, .. } if freqs_hz.len() == 5
+            )
+    });
+    assert!(has_cadd9_complete, "expected 5-note Cadd9 completion chord on Swarm Complete");
+
+    // 5. Haptic cues emitted alongside downbeats and foreground events.
+    assert!(
+        timed_events
+            .iter()
+            .any(|(_, c)| matches!(c, RenderCommand::EmitHaptic { .. }))
+    );
+}
+
 

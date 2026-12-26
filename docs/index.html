@@ -294,7 +294,7 @@
     <header>
       <div class="title-block">
         <h1>Agent Orchestra</h1>
-        <p>Live acoustic score for AI agents at any scale. Press play, dial in any agent count, and switch between <em>Mist</em>, <em>Tactile</em>, and <em>Hybrid</em> textures.</p>
+        <p>Scale-invariant acoustic score for 1 to 64+ AI agents. Routine work dissolves into a warm ambient <em>Swarm Bed</em> while milestones, gates, and failures snap to a living heartbeat.</p>
       </div>
       <nav class="header-links">
         <a href="https://github.com/bubotubero/agent-orchestra" target="_blank" rel="noreferrer">GitHub</a>
@@ -310,8 +310,8 @@
         <div class="divider"></div>
         <label class="agent-ctrl">
           <span class="ctrl-label">Agents</span>
-          <input id="agentSlider" type="range" min="1" max="64" step="1" value="6" />
-          <span id="agentCount" class="agent-count">6</span>
+          <input id="agentSlider" type="range" min="1" max="64" step="1" value="40" />
+          <span id="agentCount" class="agent-count">40</span>
         </label>
       </div>
 
@@ -323,9 +323,9 @@
         </div>
         <div class="divider"></div>
         <div class="text-tabs" role="group" aria-label="Routine texture">
-          <button class="text-tab" data-tex="mist">Mist</button>
-          <button class="text-tab active" data-tex="tactile">Tactile</button>
-          <button class="text-tab" data-tex="hybrid">Hybrid</button>
+          <button class="text-tab active" data-tex="auto">Auto</button>
+          <button class="text-tab" data-tex="bed">Bed</button>
+          <button class="text-tab" data-tex="tactile">Tactile</button>
         </div>
       </div>
     </section>
@@ -335,7 +335,7 @@
       <div class="score-meta">
         <div>
           <strong id="phaseReadout">Dormant</strong>
-          <span id="scopeReadout" style="margin-left: 10px;">Swarm · 60 Hz · W=1100 ms</span>
+          <span id="scopeReadout" style="margin-left: 10px;">Multi-team (40) · W=1000 ms · Bed</span>
         </div>
         <div id="tempoReadout">— BPM</div>
       </div>
@@ -346,19 +346,19 @@
 
       <div class="score-footer">
         <div class="legend">
-          <span><b class="g-mist">○</b> routine op</span>
-          <span><b class="g-start">◎</b> start</span>
-          <span><b class="g-done">●</b> milestone</span>
-          <span><b class="g-block">◆╌◇</b> holding (4th-beat tint)</span>
-          <span><b class="g-kill">▲</b> kill / escalate</span>
+          <span><b class="g-mist">○</b> routine</span>
+          <span><b class="g-done">■</b> milestone / start</span>
+          <span><b class="g-block">●╌╌</b> holding (4th-beat F4)</span>
+          <span><b class="g-kill">▲</b> fail burst</span>
+          <span><b class="g-kill">◆</b> escalate</span>
           <span><b>│</b> heartbeat</span>
         </div>
-        <div id="modeNote">Tactile footprints · soundpack-matched</div>
+        <div id="modeNote">Auto · Swarm Bed (C3–G3–D4) · 8-voice cap</div>
       </div>
     </section>
 
     <div class="live-line">
-      <span id="liveEventText">Ready — press Play to start a live randomized swarm session.</span>
+      <span id="liveEventText">Ready — press Play to start a live randomized 40-agent session.</span>
       <span style="display:inline-flex; align-items:center; gap:10px;">
         <button id="resolveBtn" class="resolve-btn hidden">Resolve</button>
         <span id="liveLayerTag">—</span>
@@ -366,7 +366,7 @@
     </div>
 
     <p class="note">
-      Every horizontal line is one agent; the bottom line is the living heartbeat. Routine file reads and edits appear as faint hollow marks and dissolve into a <em>-32 dB distant concert-hall mist</em>. Only milestones, human gates, and kill bursts cross into the foreground—aligned to the heartbeat downbeat.
+      Every horizontal line is an agent lane (overflow folds into <em>+N more</em>); the bottom line is the living <em>66–68 BPM</em> heartbeat. Routine operations dissolve logarithmically into a fixed 3-voice ambient Swarm Bed so 40 agents stay as calm as 4. Pending human gates emit a gentle <em>F4</em> sus4 double-tick every 4th beat and resolve downward (<em>F4 → E4</em>) the moment you click Resolve.
     </p>
 
   </main>
@@ -520,15 +520,95 @@
       return { outL, outR };
     }
 
-    let audioCtx = null, hbBus = null, fgBus = null, mistBus = null, mistDuck = null, hallConv = null, masterLPF = null, masterOut = null;
+    const MAX_TOTAL_VOICES = 8;
+    const BED_VOICE_COUNT = 3;
+    const MAX_FG_VOICES = MAX_TOTAL_VOICES - BED_VOICE_COUNT - 1; // 4 foreground/tactile voices
+    const BED_FREQS = [130.81, 196.00, 293.66]; // C3, G3, D4
+    const HOLD_HINT_F4 = 349.23;
+    const HOLD_MULTI_C5 = 523.25;
+    const RESOLVE_E4 = 329.63;
+    const COMPLETE_CADD9 = [130.81, 196.00, 293.66, 329.63, 392.00];
+
+    let audioCtx = null, hbBus = null, fgBus = null, busHPF = null, hallConv = null, masterLPF = null, masterOut = null;
+    let bedLPF = null, bedGain = null, bedDuck = null, bedRunning = false;
+    const activeFgVoices = []; // { env, stopAt, sources }
     const BUF_CACHE = new Map(), HB_CACHE = new Map();
+
+    function emitHaptic(cue) {
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        const patterns = {
+          soft_thud: 12,
+          tactile_footprint: 18,
+          tactile_double_footprint: [14, 55, 14],
+          sharp_tap: 24,
+          strong_double_thud: [28, 60, 28]
+        };
+        try { navigator.vibrate(patterns[cue] || 12); } catch (_) {}
+      }
+    }
+
+    function registerFgVoice(env, stopAt, sources) {
+      const now = audioCtx ? audioCtx.currentTime : 0;
+      for (let i = activeFgVoices.length - 1; i >= 0; i--) {
+        if (activeFgVoices[i].stopAt <= now) activeFgVoices.splice(i, 1);
+      }
+      while (activeFgVoices.length >= MAX_FG_VOICES) {
+        const victim = activeFgVoices.shift();
+        try {
+          victim.env.gain.cancelScheduledValues(now);
+          victim.env.gain.setValueAtTime(Math.max(0.0001, victim.env.gain.value || 0.01), now);
+          victim.env.gain.linearRampToValueAtTime(0.0001, now + 0.025);
+          victim.sources.forEach(s => { try { s.stop(now + 0.03); } catch (_) {} });
+        } catch (_) {}
+      }
+      activeFgVoices.push({ env, stopAt, sources });
+    }
 
     function ensureAudio() {
       if (!audioCtx) {
         audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-        hbBus = audioCtx.createGain(); fgBus = audioCtx.createGain();
-        mistBus = audioCtx.createGain(); mistDuck = audioCtx.createGain();
-        const mistLPF = audioCtx.createBiquadFilter(); mistLPF.type = 'lowpass'; mistLPF.frequency.value = 820;
+        hbBus = audioCtx.createGain();
+        fgBus = audioCtx.createGain();
+
+        // 80 Hz HPF on Bed + Foreground + Hall so Heartbeat low-end stays pristine
+        busHPF = audioCtx.createBiquadFilter();
+        busHPF.type = 'highpass';
+        busHPF.frequency.value = 80;
+        busHPF.Q.value = 0.707;
+
+        // Permanent 3-voice Ambient Swarm Bed (C3, G3, D4) — fixed polyphony at any n
+        bedLPF = audioCtx.createBiquadFilter();
+        bedLPF.type = 'lowpass';
+        bedLPF.frequency.value = 480;
+        bedLPF.Q.value = 0.55;
+        bedGain = audioCtx.createGain();
+        bedGain.gain.value = 0.0001;
+        bedDuck = audioCtx.createGain();
+        bedDuck.gain.value = 1.0;
+
+        const pans = [-0.25, 0.0, 0.25];
+        const lfoRates = [0.11, 0.17, 0.23];
+        BED_FREQS.forEach((f, idx) => {
+          const osc = audioCtx.createOscillator();
+          const harm = audioCtx.createOscillator();
+          const hg = audioCtx.createGain();
+          const lfo = audioCtx.createOscillator();
+          const lfoGain = audioCtx.createGain();
+          const vg = audioCtx.createGain();
+          const panner = audioCtx.createStereoPanner();
+          osc.type = 'sine'; osc.frequency.value = f;
+          harm.type = 'sine'; harm.frequency.value = f * 2;
+          hg.gain.value = 0.22;
+          vg.gain.value = 0.26;
+          lfo.type = 'sine'; lfo.frequency.value = lfoRates[idx];
+          lfoGain.gain.value = 0.04;
+          panner.pan.value = pans[idx];
+          lfo.connect(lfoGain); lfoGain.connect(vg.gain);
+          osc.connect(vg); harm.connect(hg); hg.connect(vg);
+          vg.connect(panner); panner.connect(bedLPF);
+          osc.start(); harm.start(); lfo.start();
+        });
+        bedRunning = true;
 
         hallConv = audioCtx.createConvolver();
         const rate = audioCtx.sampleRate, irLen = Math.floor(rate * 3.0), ir = audioCtx.createBuffer(2, irLen, rate), rng = createPRNG(0xC04CE77);
@@ -540,36 +620,62 @@
         }
         hallConv.buffer = ir;
         const hallReturn = audioCtx.createGain();
-        hallReturn.gain.value = 0.56;
+        hallReturn.gain.value = 0.54;
 
-        masterLPF = audioCtx.createBiquadFilter(); masterLPF.type = 'lowpass'; masterLPF.frequency.value = PACKS[selectedPack].warmthHz;
+        masterLPF = audioCtx.createBiquadFilter();
+        masterLPF.type = 'lowpass';
+        masterLPF.frequency.value = PACKS[selectedPack].warmthHz;
 
-        // 2x-oversampled tanh soft-knee limiter (zero compressor bus-pumping so holding never lowers other layers)
+        // -1 dBFS (0.891) 2x-oversampled tanh soft-knee limiter (zero compressor pumping)
         const softLimiter = audioCtx.createWaveShaper();
         const curve = new Float32Array(4096);
+        const ceil = 0.891;
         for (let i = 0; i < 4096; i++) {
           const x = (i * 2) / 4095 - 1;
-          curve[i] = Math.tanh(x * 1.15) / Math.tanh(1.15);
+          curve[i] = ceil * Math.tanh(x / ceil);
         }
         softLimiter.curve = curve;
         softLimiter.oversample = '2x';
 
-        masterOut = audioCtx.createGain(); masterOut.gain.value = 0.88;
+        masterOut = audioCtx.createGain();
+        masterOut.gain.value = 0.92;
 
-        // Clean independent headroom staging (no shared compressor pumping)
-        hbBus.gain.value = 0.65; fgBus.gain.value = 0.60; mistBus.gain.value = 0.16;
-        const mDry = audioCtx.createGain(); mDry.gain.value = 0.14;
-        const mWet = audioCtx.createGain(); mWet.gain.value = 0.86;
-        mistBus.connect(mistLPF); mistLPF.connect(mistDuck);
-        mistDuck.connect(mDry); mDry.connect(masterLPF);
-        mistDuck.connect(mWet); mWet.connect(hallConv);
+        hbBus.gain.value = 0.64;
+        fgBus.gain.value = 0.60;
 
-        hbBus.connect(masterLPF); fgBus.connect(masterLPF);
-        hallConv.connect(hallReturn); hallReturn.connect(masterLPF);
-        masterLPF.connect(softLimiter); softLimiter.connect(masterOut);
+        const bedDry = audioCtx.createGain(); bedDry.gain.value = 0.58;
+        const bedWet = audioCtx.createGain(); bedWet.gain.value = 0.52;
+        bedLPF.connect(bedGain);
+        bedGain.connect(bedDuck);
+        bedDuck.connect(bedDry); bedDry.connect(busHPF);
+        bedDuck.connect(bedWet); bedWet.connect(hallConv);
+
+        fgBus.connect(busHPF);
+        hallConv.connect(hallReturn); hallReturn.connect(busHPF);
+        busHPF.connect(masterLPF);
+        hbBus.connect(masterLPF);
+        masterLPF.connect(softLimiter);
+        softLimiter.connect(masterOut);
         masterOut.connect(audioCtx.destination);
       }
       if (audioCtx.state === 'suspended') audioCtx.resume();
+    }
+
+    function setSwarmBedTarget(active, filterHz = 520, gain = 0.22, rampSec = 0.9) {
+      if (!audioCtx || !bedRunning) return;
+      const now = audioCtx.currentTime;
+      const targetGain = active ? Math.max(0.0001, Math.min(0.42, gain)) : 0.0001;
+      bedLPF.frequency.setTargetAtTime(Math.max(380, Math.min(1850, filterHz)), now, rampSec * 0.35);
+      bedGain.gain.setTargetAtTime(targetGain, now, rampSec * 0.35);
+    }
+
+    // Transient -3 dB bed ducking for 300 ms on Fail / Escalate ONLY (never on Holding!)
+    function duckBedBrief() {
+      if (!audioCtx || !bedDuck) return;
+      const now = audioCtx.currentTime;
+      bedDuck.gain.cancelScheduledValues(now);
+      bedDuck.gain.setTargetAtTime(0.708, now, 0.03); // -3 dB
+      bedDuck.gain.setTargetAtTime(1.0, now + 0.30, 0.12);
     }
 
     function getCachedVoice(model, freq) {
@@ -584,10 +690,10 @@
       return { buf: BUF_CACHE.get(key), baseFreq: best };
     }
 
-    const PENTATONIC = [261.63, 293.66, 329.63, 392.00, 440.00, 523.25, 587.33];
+    const PENTATONIC = [261.63, 293.66, 329.63, 392.00, 440.00, 523.25];
     let lastTactilePerf = 0;
 
-    // Soundpack-matched tactile footprint (18ms+ anti-click attack, 130ms density cap)
+    // Soundpack-matched tactile pluck (strictly respects MAX_TOTAL_VOICES <= 8 & 130ms budget)
     function playTactileFootprint(laneIdx, pan, volumeScale = 1.0) {
       const nowPerf = performance.now();
       if (nowPerf - lastTactilePerf < 130) return;
@@ -599,19 +705,19 @@
       const g = audioCtx.createGain(), og = audioCtx.createGain(), lp = audioCtx.createBiquadFilter(), p = audioCtx.createStereoPanner();
       p.pan.value = pan;
 
-      let dur = 0.20, atk = 0.018, peak = 0.11 * volumeScale, wetAmt = 0.26;
+      let dur = 0.20, atk = 0.018, peak = 0.10 * volumeScale, wetAmt = 0.28;
       if (selectedPack === 'chamber-orchestra') {
         osc.type = 'triangle'; over.type = 'sine';
         osc.frequency.value = f * 0.5; over.frequency.value = f;
-        og.gain.value = 0.30; lp.frequency.value = 1250; dur = 0.24; atk = 0.020; wetAmt = 0.34;
+        og.gain.value = 0.28; lp.frequency.value = 1250; dur = 0.24; atk = 0.020; wetAmt = 0.34;
       } else if (selectedPack === 'concert-harp-marimba') {
         osc.type = 'triangle'; over.type = 'sine';
         osc.frequency.value = f; over.frequency.value = f * 3.98;
-        og.gain.value = 0.12; lp.frequency.value = 1950; dur = 0.17; atk = 0.018; wetAmt = 0.25;
+        og.gain.value = 0.12; lp.frequency.value = 1900; dur = 0.17; atk = 0.018; wetAmt = 0.25;
       } else {
         osc.type = 'sine'; over.type = 'sine';
         osc.frequency.value = f; over.frequency.value = f * 2.0;
-        og.gain.value = 0.18; lp.frequency.value = 1450; dur = 0.26; atk = 0.020; wetAmt = 0.30;
+        og.gain.value = 0.18; lp.frequency.value = 1400; dur = 0.25; atk = 0.020; wetAmt = 0.30;
       }
       lp.type = 'lowpass';
 
@@ -625,71 +731,58 @@
       const wet = audioCtx.createGain(); wet.gain.value = wetAmt;
       p.connect(dry); dry.connect(fgBus);
       p.connect(wet); wet.connect(hallConv);
+      const stopAt = now + dur + 0.04;
+      registerFgVoice(g, stopAt, [osc, over]);
       osc.start(now); over.start(now);
-      osc.stop(now + dur + 0.04); over.stop(now + dur + 0.04);
+      osc.stop(stopAt); over.stop(stopAt);
     }
 
-    function playMistSound(freq, pan, volumeScale = 1.0) {
+    // Pure render-layer texture helper (zero impact on state machine or protocol)
+    function effectiveRoutineRenderMode() {
+      if (routineTexture === 'bed') return 'bed';
+      if (routineTexture === 'tactile') return 'tactile';
+      if (agentCount === 1) return 'tactile';
+      if (agentCount <= 8) return 'blend';
+      return 'bed';
+    }
+
+    function playFGSound(model, freqs, { gain = 0.54, staggerMs = 42, atkSec = 0.035, relSec = 2.0, pan = 0, wet = 0.42 } = {}) {
       ensureAudio();
-      const { buf, baseFreq } = getCachedVoice(PACKS[selectedPack].mist, freq);
-      const src = audioCtx.createBufferSource(); src.buffer = buf; src.playbackRate.value = freq / baseFreq;
-      const env = audioCtx.createGain(), now = audioCtx.currentTime;
-      env.gain.setValueAtTime(0.0001, now); env.gain.linearRampToValueAtTime(0.42 * volumeScale, now + 0.55); env.gain.setTargetAtTime(0.0001, now + 0.70, 0.65);
-      const panner = audioCtx.createStereoPanner(); panner.pan.value = pan;
-      src.connect(env); env.connect(panner); panner.connect(mistBus);
-      src.start(now); src.stop(now + 2.8);
-    }
-
-    function playRoutineOp(laneIdx, freq, pan, dim = 1.0) {
-      if (routineTexture === 'mist') {
-        playMistSound(freq, pan, dim);
-      } else if (routineTexture === 'tactile') {
-        playTactileFootprint(laneIdx, pan, dim);
-      } else {
-        playMistSound(freq, pan, dim * 0.7);
-        playTactileFootprint(laneIdx, pan, dim * 0.65);
-      }
-    }
-
-    function playFGSound(model, freqs, { gain = 0.58, staggerMs = 45, atkSec = 0.04, relSec = 2.4, pan = 0, wet = 0.42 } = {}) {
-      ensureAudio();
-      freqs.forEach((f, idx) => {
+      const capped = freqs.slice(0, MAX_FG_VOICES);
+      capped.forEach((f, idx) => {
         const { buf, baseFreq } = getCachedVoice(model, f);
         const src = audioCtx.createBufferSource(); src.buffer = buf; src.playbackRate.value = f / baseFreq;
         const env = audioCtx.createGain(), panner = audioCtx.createStereoPanner(); panner.pan.value = pan;
         const dry = audioCtx.createGain(); dry.gain.value = 1 - wet * 0.45;
         const wNode = audioCtx.createGain(); wNode.gain.value = wet;
         const startAt = audioCtx.currentTime + (idx * staggerMs) / 1000;
-        const peak = gain / Math.pow(freqs.length, 0.45);
+        const peak = gain / Math.pow(capped.length, 0.45);
         env.gain.setValueAtTime(0.0001, startAt); env.gain.linearRampToValueAtTime(peak, startAt + atkSec);
-        env.gain.setTargetAtTime(0.0001, startAt + atkSec + 0.10, relSec * 0.34);
+        env.gain.setTargetAtTime(0.0001, startAt + atkSec + 0.08, relSec * 0.34);
         src.connect(env); env.connect(panner); panner.connect(dry); dry.connect(fgBus); panner.connect(wNode); wNode.connect(hallConv);
-        src.start(startAt); src.stop(startAt + atkSec + relSec + 1.0);
+        const stopAt = startAt + atkSec + relSec + 0.8;
+        registerFgVoice(env, stopAt, [src]);
+        src.start(startAt); src.stop(stopAt);
       });
     }
 
-    // Zero-drone holding clue: soft unresolved harmonic woven into every 4th Lub beat,
-    // growing gently more prominent over successive cycles while other layers stay full volume.
-    function playHoldingTint(kind, cycleIndex = 1) {
+    // 4th-beat holding hint: soft double-tick on F4 (sus4 over C bed), + C5 when > 1 agent waiting
+    function playHoldingDoubleTick(holdingCount = 1) {
       ensureAudio();
       const pack = PACKS[selectedPack];
-      const isEsc = kind === 'escalation';
-      const freqs = isEsc ? [130.81, 196.00, 311.13] : [196.00, 261.63, 392.00];
-      const lift = Math.min(1.45, 1.0 + Math.max(0, cycleIndex - 1) * 0.15);
-      playFGSound(isEsc ? pack.gravity : pack.fg, freqs, {
-        gain: (isEsc ? 0.24 : 0.19) * lift,
-        staggerMs: 28,
-        atkSec: 0.065,
-        relSec: 0.95,
-        pan: 0,
-        wet: 0.44
-      });
+      const freqs = holdingCount > 1 ? [HOLD_HINT_F4, HOLD_MULTI_C5] : [HOLD_HINT_F4];
+      playFGSound(pack.fg, freqs, { gain: 0.24, staggerMs: 18, atkSec: 0.03, relSec: 0.65, pan: 0, wet: 0.40 });
+      setTimeout(() => {
+        if (!isPlaying || holdingAgents.size === 0) return;
+        playFGSound(pack.fg, freqs, { gain: 0.17, staggerMs: 18, atkSec: 0.03, relSec: 0.60, pan: 0, wet: 0.42 });
+      }, 95);
+      emitHaptic('tactile_double_footprint');
     }
 
     function fireHeartbeatSound(intensity, dubGapSec) {
       ensureAudio();
       const style = PACKS[selectedPack].hbStyle;
-      const bodyHz = currentScopeInfo().bodyHz;
+      const bodyHz = currentScaleInfo().bodyHz;
       const key = `${style}|${bodyHz}|${dubGapSec.toFixed(2)}`;
       if (!HB_CACHE.has(key)) {
         const pcm = bakeHeartbeatPCM(audioCtx.sampleRate, style, bodyHz, dubGapSec);
@@ -698,41 +791,40 @@
       }
       const src = audioCtx.createBufferSource(); src.buffer = HB_CACHE.get(key);
       const g = audioCtx.createGain(); g.gain.value = intensity;
-      const rev = audioCtx.createGain(); rev.gain.value = 0.16 * intensity;
+      const rev = audioCtx.createGain(); rev.gain.value = 0.14 * intensity;
       src.connect(g); g.connect(hbBus); src.connect(rev); rev.connect(hallConv);
       src.start();
-    }
-
-    function duckMist(on) {
-      if (!audioCtx || !mistDuck) return;
-      mistDuck.gain.setTargetAtTime(on ? 0.38 : 1.0, audioCtx.currentTime, on ? 0.08 : 0.45);
+      emitHaptic('soft_thud');
     }
 
     // =========================================================================
-    // 2. LIVE RANDOMIZED SWARM SIMULATOR (Scales from 1 to N Agents)
+    // 2. DECOUPLED TELEMETRY WINDOW & 66–68 BPM HEARTBEAT SIMULATOR
     // =========================================================================
     const ROUTINE_OPS = [
-      'read src/core/pulse.rs', 'edit src/auth/token.rs', 'grep "SessionId"',
+      'read src/scheduler.ts', 'edit src/auth/token.rs', 'grep "autoBlocked"',
       'read Cargo.toml', 'edit ui/Score.tsx', 'run cargo check',
       'read spec/02-window.md', 'edit migrations/004.sql', 'grep "AudioBackend"',
-      'read protocol/signal.json', 'run pytest tests/unit', 'edit src/reverb.rs'
+      'read protocol/signal.json', 'run pytest tests/unit', 'edit src/bed.rs'
     ];
-    const MIST_NOTES = [130.81, 196.00, 261.63, 293.66, 329.63];
 
     let isPlaying = false;
-    let agentCount = 6;
+    let agentCount = 40;
     let selectedPack = 'chamber-orchestra';
-    let routineTexture = 'tactile'; // 'mist' | 'tactile' | 'hybrid'
-    let activePhase = 0; // 0..6
-    let phaseMultiplier = 1.0;
-    let calmBeatsSinceDistress = 0;
-    let pendingKeyEvent = null;
+    let routineTexture = 'auto'; // 'auto' | 'bed' | 'tactile' (render-layer only)
+    let activePhase = 0; // 0:Dormant, 1:Start, 2:Flow, 3:Milestone, 4:Blocked, 5:Distress, 6:Completed
+    let currentBpm = 67.0;
+    let targetBpm = 67.0;
+    let normDensity = 0.0;
+    let routineCountInWindow = 0;
+    let beatIndex = 0;
+    let beatCountInCycle = 0;
+    let pendingQueue = [];
     let sessionStartPerf = 0;
     let hbTimer = null;
+    let telemetryTimer = null;
     let simTimer = null;
-    let beatCountInCycle = 0;
     let holdingBeatsLeft = 0;
-    let activeHolding = null; // { kind: 'blocked'|'escalation', agentIdx, beatsHeld, ribbon }
+    const holdingAgents = new Map(); // agentIdx -> { kind, ribbon }
 
     const scoreEvents = [];
     const holdingRibbons = [];
@@ -744,10 +836,10 @@
       return i === 7 ? `+${agentCount - 7} more` : `agent-${String(i + 1).padStart(2, '0')}`;
     }
 
-    function currentScopeInfo() {
-      if (agentCount === 1) return { name: 'Single Agent', bodyHz: 72, windowMs: 600 };
-      if (agentCount <= 12) return { name: `Swarm (${agentCount})`, bodyHz: 60, windowMs: 1100 };
-      return { name: `Multi-Swarm (${agentCount})`, bodyHz: 48, windowMs: 1800 };
+    function currentScaleInfo() {
+      if (agentCount === 1) return { mode: 'Solo', name: 'Solo (1)', bodyHz: 65.41, windowMs: 200 };
+      if (agentCount <= 8) return { mode: 'Chamber', name: `Chamber (${agentCount})`, bodyHz: 65.41, windowMs: 500 };
+      return { mode: 'Multi-team', name: `Multi-team (${agentCount})`, bodyHz: 65.41, windowMs: 1000 };
     }
 
     function fmtTime(ms) {
@@ -763,18 +855,28 @@
       document.getElementById('liveLayerTag').textContent = layerTag;
     }
 
+    function updateModeNote() {
+      const eff = effectiveRoutineRenderMode();
+      const label = routineTexture === 'auto'
+        ? `Auto (${eff === 'bed' ? 'Swarm Bed' : eff === 'blend' ? 'Plucks + Bed' : 'Soft Plucks'})`
+        : (routineTexture === 'bed' ? 'Bed (C3–G3–D4 pad)' : 'Tactile (soft plucks)');
+      document.getElementById('modeNote').textContent = `${label} · 8-voice cap`;
+    }
+
     function updateMeta() {
-      const info = currentScopeInfo();
-      const baseMs = computeHarmonicBaseMs(info.windowMs);
-      const effMs = Math.max(560, Math.min(1600, Math.round(baseMs / Math.max(0.5, phaseMultiplier))));
-      const bpm = Math.round(60000 / effMs);
+      const info = currentScaleInfo();
+      const effMs = Math.round(60000 / Math.max(64, Math.min(70, currentBpm)));
+      const bpm = Math.round(currentBpm);
       const phaseNames = ['Dormant', 'Starting', 'Flow', 'Milestone', 'Blocked (Holding)', 'Distress', 'Completed'];
-      const phaseText = activeHolding && activeHolding.kind === 'escalation'
-        ? 'Escalation (Holding)'
+      const phaseText = holdingAgents.size > 0
+        ? `Blocked (Holding${holdingAgents.size > 1 ? ` ×${holdingAgents.size}` : ''})`
         : phaseNames[activePhase];
+      const effRender = effectiveRoutineRenderMode();
+      const bedTag = effRender === 'tactile' ? 'Tactile' : `Bed ${Math.round(450 + normDensity * 1350)} Hz`;
       document.getElementById('phaseReadout').textContent = phaseText;
-      document.getElementById('scopeReadout').textContent = `${info.name} · ${info.bodyHz} Hz · W=${info.windowMs} ms`;
+      document.getElementById('scopeReadout').textContent = `${info.name} · W=${info.windowMs} ms · ${bedTag}`;
       document.getElementById('tempoReadout').textContent = isPlaying && activePhase > 0 ? `${bpm} BPM` : '— BPM';
+      updateModeNote();
       return effMs;
     }
 
@@ -789,18 +891,19 @@
     }
 
     function resolveHolding(manual = false) {
-      if (!activeHolding) return;
-      const { agentIdx, ribbon } = activeHolding;
-      ribbon.endPerf = performance.now();
-      activeHolding = null;
+      if (holdingAgents.size === 0) return;
+      const now = performance.now();
+      const resolvedIdx = holdingAgents.keys().next().value;
+      for (const entry of holdingAgents.values()) {
+        entry.ribbon.endPerf = now;
+      }
+      holdingAgents.clear();
       holdingBeatsLeft = 0;
-      duckMist(false);
       document.getElementById('resolveBtn').classList.add('hidden');
       activePhase = 2;
-      phaseMultiplier = 1.0;
-      playFGSound(PACKS[selectedPack].fg, [130.81, 196.00, 293.66, 329.63], { gain: 0.48, staggerMs: 55, wet: 0.45 });
-      pushScoreEvent(agentIdx, 'milestone', manual ? 'resolved' : 'approved', 1);
-      setReadout(`${laneLabel(agentIdx)} · ${manual ? 'resolved by human' : 'approved'} — holding tint cleared`, 'Resolved · Cadd9');
+      // Voice-lead F4 -> E4 cleanly on the next downbeat
+      pendingQueue.push({ kind: 'gate_resolved', agentIdx: resolvedIdx, label: manual ? 'resolved' : 'approved', count: 1 });
+      setReadout(`${laneLabel(resolvedIdx)} · ${manual ? 'resolved by human' : 'approved'} — queued F4 → E4`, 'Resolve · F4 → E4');
       updateMeta();
     }
 
@@ -812,161 +915,186 @@
 
       if (ev.kind === 'start') {
         activePhase = 1;
-        phaseMultiplier = 0.95;
-        playFGSound(pack.fg, [130.81, 196.00, 293.66], { gain: 0.54, staggerMs: 85, wet: 0.45, pan: 0 });
-        pushScoreEvent(0, 'start', 'boot', 1);
+        playFGSound(pack.fg, [130.81, 196.00], { gain: 0.50, staggerMs: 65, relSec: 1.4, wet: 0.44, pan: 0 });
+        if (effectiveRoutineRenderMode() !== 'tactile') {
+          setSwarmBedTarget(true, 520, 0.20, 0.9);
+        }
+        pushScoreEvent(0, 'start', 'start', 1);
+        emitHaptic('soft_thud');
         setReadout(`${laneLabel(0)} · session started (${agentCount} agent${agentCount > 1 ? 's' : ''})`, 'Foreground · Open 5th');
+      } else if (ev.kind === 'gate_resolved') {
+        activePhase = 2;
+        playFGSound(pack.fg, [RESOLVE_E4, 392.00], { gain: 0.52, staggerMs: 40, relSec: 1.2, pan, wet: 0.44 });
+        pushScoreEvent(laneIdx, 'milestone', ev.label, 1);
+        emitHaptic('tactile_footprint');
+        setReadout(`${laneLabel(laneIdx)} · ${ev.label} — F4 → E4 back into Flow`, 'Resolved · E4');
       } else if (ev.kind === 'milestone') {
-        if (activePhase !== 5) { activePhase = 3; phaseMultiplier = 1.04; }
-        playFGSound(pack.fg, [261.63, 329.63, 392.00, 493.88], { gain: 0.54, staggerMs: 65, atkSec: 0.03, relSec: 2.3, pan, wet: 0.45 });
+        activePhase = 3;
+        const step = PENTATONIC[beatIndex % PENTATONIC.length];
+        playFGSound(pack.fg, [step, step * 1.25], { gain: 0.48, staggerMs: 45, atkSec: 0.03, relSec: 1.4, pan, wet: 0.44 });
         pushScoreEvent(laneIdx, 'milestone', ev.label, ev.count);
-        setReadout(`${laneLabel(laneIdx)} · ${ev.label}`, 'Foreground · Cmaj9');
-      } else if (ev.kind === 'blocked' || ev.kind === 'escalation') {
-        const isEsc = ev.kind === 'escalation';
-        activePhase = isEsc ? 5 : 4;
-        phaseMultiplier = isEsc ? 1.35 : 0.75;
-        holdingBeatsLeft = 9;
-        if (isEsc) {
-          playFGSound(pack.gravity, [130.81, 146.83, 155.56, 196.00], { gain: 0.56, staggerMs: 42, atkSec: 0.22, relSec: 2.5, pan, wet: 0.36 });
-        } else {
-          playFGSound(pack.fg, [196.00, 261.63, 293.66, 392.00], { gain: 0.48, staggerMs: 75, pan, wet: 0.44 });
-        }
-        const ribbon = { agentIdx: laneIdx, kind: ev.kind, startPerf: performance.now(), endPerf: null };
+        emitHaptic('tactile_footprint');
+        setReadout(`${laneLabel(laneIdx)} · ${ev.label}`, 'Foreground · Milestone');
+      } else if (ev.kind === 'blocked') {
+        activePhase = 4;
+        holdingBeatsLeft = Math.max(holdingBeatsLeft, 9);
+        const ribbon = { agentIdx: laneIdx, kind: 'blocked', startPerf: performance.now(), endPerf: null };
         holdingRibbons.push(ribbon);
-        activeHolding = { kind: ev.kind, agentIdx: laneIdx, beatsHeld: 0, ribbon };
+        holdingAgents.set(laneIdx, { kind: 'blocked', ribbon });
         document.getElementById('resolveBtn').classList.remove('hidden');
-        pushScoreEvent(laneIdx, isEsc ? 'kill' : 'blocked', isEsc ? 'escalate' : 'gate', 1);
-        setReadout(
-          `${laneLabel(laneIdx)} · ${isEsc ? 'escalation waiting' : 'blocked waiting'} — zero drone; subtle tint every 4th beat`,
-          'Holding · 4th-beat tint'
-        );
-      } else if (ev.kind === 'kill') {
-        duckMist(true);
+        pushScoreEvent(laneIdx, 'blocked', 'await', 1);
+        playFGSound(pack.fg, [196.00, HOLD_HINT_F4], { gain: 0.34, staggerMs: 35, relSec: 1.1, pan, wet: 0.42 });
+        emitHaptic('tactile_double_footprint');
+        setReadout(`${laneLabel(laneIdx)} · awaiting human gate — F4 sus4 hint every 4th beat`, 'Holding · F4 sus4');
+      } else if (ev.kind === 'fail') {
+        duckBedBrief();
         activePhase = 5;
-        calmBeatsSinceDistress = 0;
         const M = proportionalM(ev.count, 9);
-        const gainDb = M * 3.8;
-        const gainLin = 0.46 * Math.pow(10, gainDb / 20);
-        phaseMultiplier = ev.count === 1 ? 1.30 : (ev.count <= 4 ? 1.45 : 1.65);
-        const freqs = ev.count === 1 ? [196.00, 155.56] : (ev.count <= 4 ? [130.81, 196.00, 155.56] : [65.41, 98.00, 130.81, 155.56, 196.00]);
-        playFGSound(ev.count === 1 ? pack.swell : pack.gravity, freqs, { gain: gainLin, staggerMs: ev.count === 1 ? 105 : 38, atkSec: 0.14 + M * 0.14, relSec: 2.2 + M * 1.0, pan, wet: 0.36 });
-        for (let k = 0; k < Math.min(ev.count, lanes); k++) {
+        playFGSound(pack.gravity, [196.00, 369.99], { gain: 0.46 + M * 0.16, staggerMs: 22, atkSec: 0.025, relSec: 0.65, pan, wet: 0.30 });
+        for (let k = 0; k < Math.min(ev.count, 3); k++) {
           const idx = (laneIdx + k) % lanes;
-          pushScoreEvent(idx, 'kill', k === 0 ? `×${ev.count}` : '', ev.count);
+          pushScoreEvent(idx, 'fail', k === 0 ? (ev.count > 1 ? `fail ×${ev.count}` : 'fail') : '', ev.count);
         }
-        setReadout(`${ev.count} agent${ev.count > 1 ? 's' : ''} killed in window W → 1 unified cue`, `Foreground · M=${M.toFixed(2)}`);
+        emitHaptic('sharp_tap');
+        setReadout(`${ev.count} fail event${ev.count > 1 ? 's' : ''} coalesced → 1 beat-aligned F#4 accent`, `Fail · -3 dB bed duck`);
+      } else if (ev.kind === 'escalate') {
+        duckBedBrief();
+        activePhase = 5;
+        playFGSound(pack.gravity, [196.00, 739.99], { gain: 0.56, staggerMs: 25, atkSec: 0.03, relSec: 0.9, pan, wet: 0.34 });
+        pushScoreEvent(laneIdx, 'escalate', 'escalate', 1);
+        emitHaptic('strong_double_thud');
+        setReadout(`${laneLabel(laneIdx)} · critical escalation — upper F#5 + -3 dB bed duck`, 'Escalate · F#5');
       } else if (ev.kind === 'complete') {
-        duckMist(false);
         activePhase = 6;
-        phaseMultiplier = 0.82;
-        playFGSound(pack.swell, [130.81, 196.00, 293.66, 329.63], { gain: 0.54, staggerMs: 55, atkSec: 0.24, relSec: 2.8, wet: 0.48 });
+        playFGSound(pack.swell, COMPLETE_CADD9, { gain: 0.56, staggerMs: 48, atkSec: 0.12, relSec: 2.4, wet: 0.48 });
+        setSwarmBedTarget(false, 450, 0.0001, 1.8);
         pushScoreEvent(0, 'milestone', 'complete', 1);
-        setReadout(`Swarm run complete — ritardando to quiet rest`, 'Phase 6 · Cadd9');
+        emitHaptic('soft_thud');
+        setReadout(`Swarm run complete — Cadd9 bloom into quiet rest`, 'Completed · Cadd9');
       }
       updateMeta();
     }
 
+    function telemetryWindowTick() {
+      if (!isPlaying) return;
+      const info = currentScaleInfo();
+      const denom = Math.log(1 + agentCount * 4);
+      normDensity = denom > 0 ? Math.max(0, Math.min(1, Math.log(1 + routineCountInWindow) / denom)) : 0;
+      routineCountInWindow = 0;
+
+      // Smooth EMA breathing in 66–68 BPM
+      targetBpm = 66.0 + normDensity * 2.0;
+      currentBpm = currentBpm * 0.72 + targetBpm * 0.28;
+
+      if (activePhase > 0 && activePhase !== 6) {
+        const effRender = effectiveRoutineRenderMode();
+        if (effRender === 'tactile') {
+          setSwarmBedTarget(false, 450, 0.0001, 0.4);
+        } else {
+          const scaleGain = effRender === 'blend' ? 0.65 : 1.0;
+          setSwarmBedTarget(true, 450 + normDensity * 1350, (0.18 + normDensity * 0.22) * scaleGain, info.windowMs / 1000);
+        }
+      }
+      updateMeta();
+      telemetryTimer = setTimeout(telemetryWindowTick, info.windowMs);
+    }
+
     function heartbeatTick() {
       if (!isPlaying) return;
+      beatIndex++;
+      beatCountInCycle++;
       const effMs = updateMeta();
       const dubGap = Math.max(0.185, Math.min(0.31, (effMs / 1000) * 0.24));
-      const hbInt = activePhase === 5 ? 0.92 : 0.78;
-      fireHeartbeatSound(hbInt, dubGap);
+      fireHeartbeatSound(activePhase === 5 ? 0.84 : 0.72, dubGap);
       pushScoreEvent(-1, 'heartbeat', '', 1);
-      beatCountInCycle++;
 
-      if (pendingKeyEvent) {
-        const ev = pendingKeyEvent;
-        pendingKeyEvent = null;
-        triggerDownbeatEvent(ev);
-      } else if (activeHolding) {
-        activeHolding.beatsHeld++;
+      // 1. Strict 4th-beat holding hint (beatIndex % 4 === 0) while holdingAgents.size > 0
+      if (holdingAgents.size > 0) {
         holdingBeatsLeft--;
-        if (activeHolding.beatsHeld % 4 === 0) {
-          const cycleIndex = activeHolding.beatsHeld / 4;
-          playHoldingTint(activeHolding.kind, cycleIndex);
-          pushScoreEvent(activeHolding.agentIdx, 'tint', '', 1);
-          setReadout(`${laneLabel(activeHolding.agentIdx)} still waiting — 4th-beat harmonic tint (#${cycleIndex})`, 'Holding · 4th-beat tint');
-        } else if (visibleLanes() > 1 && activeHolding.beatsHeld === 3) {
-          // Other agents in the swarm keep hitting milestones while one agent waits
-          const otherIdx = (activeHolding.agentIdx + 1) % visibleLanes();
-          const pan = ((otherIdx / Math.max(1, visibleLanes() - 1)) * 0.9 - 0.45);
-          playFGSound(PACKS[selectedPack].fg, [261.63, 329.63, 392.00, 493.88], { gain: 0.48, staggerMs: 65, atkSec: 0.03, relSec: 2.1, pan, wet: 0.42 });
-          pushScoreEvent(otherIdx, 'milestone', 'subtask done', 1);
+        if (beatIndex % 4 === 0) {
+          playHoldingDoubleTick(holdingAgents.size);
+          const firstIdx = holdingAgents.keys().next().value;
+          pushScoreEvent(firstIdx, 'tint', holdingAgents.size > 1 ? 'F4+C5' : 'F4', holdingAgents.size);
+          setReadout(
+            `${laneLabel(firstIdx)} awaiting approval — 4th-beat F4${holdingAgents.size > 1 ? '+C5' : ''} double-tick`,
+            `Holding · beat #${beatIndex}`
+          );
         }
         if (holdingBeatsLeft <= 0) {
           resolveHolding(false);
         }
-      } else if (activePhase === 1) {
-        activePhase = 2; phaseMultiplier = 1.0; updateMeta();
-      } else if (activePhase === 3) {
-        activePhase = 2; phaseMultiplier = 1.0; updateMeta();
-      } else if (activePhase === 5) {
-        calmBeatsSinceDistress++;
-        if (calmBeatsSinceDistress >= 2) {
-          phaseMultiplier = 1.0 + (phaseMultiplier - 1.0) * 0.52;
-          if (phaseMultiplier <= 1.05) {
-            phaseMultiplier = 1.0;
-            duckMist(false);
-            activePhase = 2;
-            setReadout(`Pulse cooled down smoothly back to flow`, 'Recovery complete');
-          }
-          updateMeta();
-        }
-      } else if (activePhase === 6) {
-        activePhase = 2;
-        phaseMultiplier = 1.0;
-        beatCountInCycle = 0;
-        pendingKeyEvent = { kind: 'start', count: 1, agentIdx: 0, label: 'boot' };
-        hbTimer = setTimeout(heartbeatTick, effMs * 2.2);
-        return;
       }
 
-      if (activePhase === 2 && !pendingKeyEvent && !activeHolding) {
+      // 2. Flush up to 2 salient foreground events per beat
+      let emitted = 0;
+      while (pendingQueue.length > 0 && emitted < 2) {
+        triggerDownbeatEvent(pendingQueue.shift());
+        emitted++;
+      }
+
+      if (emitted === 0) {
+        if (activePhase === 1 || activePhase === 3 || activePhase === 5) {
+          activePhase = holdingAgents.size > 0 ? 4 : 2;
+          updateMeta();
+        } else if (activePhase === 6) {
+          activePhase = 2;
+          beatCountInCycle = 0;
+          pendingQueue.push({ kind: 'start', count: 1, agentIdx: 0, label: 'start' });
+          hbTimer = setTimeout(heartbeatTick, effMs * 2.1);
+          return;
+        }
+      }
+
+      // Randomized multi-phase swarm story (Flow -> Blocked/Fail/Escalate -> Resolve -> Complete -> Restart)
+      if (activePhase === 2 && pendingQueue.length === 0 && holdingAgents.size === 0) {
         const lanes = visibleLanes();
-        if (beatCountInCycle === 7 || beatCountInCycle === 16) {
+        if (beatCountInCycle === 6 || beatCountInCycle === 16) {
           const idx = Math.floor(Math.random() * lanes);
-          pendingKeyEvent = { kind: 'milestone', count: 1, agentIdx: idx, label: beatCountInCycle === 7 ? 'tests green' : 'pr ready' };
-        } else if (beatCountInCycle === 12) {
+          pendingQueue.push({ kind: 'milestone', count: 1, agentIdx: idx, label: beatCountInCycle === 6 ? 'tests green' : 'merged' });
+        } else if (beatCountInCycle === 10) {
           const r = Math.random();
-          const idx = Math.floor(Math.random() * lanes);
-          if (r < 0.42) {
-            pendingKeyEvent = { kind: 'blocked', count: 1, agentIdx: idx, label: 'gate' };
-          } else if (r < 0.72) {
-            pendingKeyEvent = { kind: 'escalation', count: 1, agentIdx: idx, label: 'escalate' };
+          const idx = Math.min(lanes - 1, 3 % lanes);
+          if (r < 0.55) {
+            pendingQueue.push({ kind: 'blocked', count: 1, agentIdx: idx, label: 'await' });
+          } else if (r < 0.80) {
+            pendingQueue.push({ kind: 'fail', count: Math.min(agentCount, 3 + Math.floor(Math.random() * 6)), agentIdx: idx, label: 'fail' });
           } else {
-            const maxK = Math.min(agentCount, Math.random() < 0.4 ? 1 : Math.min(agentCount, 3 + Math.floor(Math.random() * 7)));
-            pendingKeyEvent = { kind: 'kill', count: Math.max(1, maxK), agentIdx: idx, label: 'kill' };
+            pendingQueue.push({ kind: 'escalate', count: 1, agentIdx: idx, label: 'escalate' });
           }
-        } else if (beatCountInCycle >= 21) {
-          pendingKeyEvent = { kind: 'complete', count: 1, agentIdx: 0, label: 'done' };
+        } else if (beatCountInCycle >= 20) {
+          pendingQueue.push({ kind: 'complete', count: 1, agentIdx: 0, label: 'complete' });
         }
       }
 
       hbTimer = setTimeout(heartbeatTick, updateMeta());
     }
 
-    function scheduleRoutineMist() {
+    function scheduleRoutineOps() {
       if (!isPlaying) return;
-      const delay = Math.max(180, Math.round(1150 / Math.log2(2 + agentCount))) + Math.random() * 340;
+      const delay = Math.max(90, Math.round(950 / Math.log2(2 + agentCount))) + Math.random() * 220;
       simTimer = setTimeout(() => {
         if (!isPlaying) return;
-        if (activePhase === 2 || activePhase === 3 || activeHolding) {
+        if (activePhase === 2 || activePhase === 3 || holdingAgents.size > 0) {
           const lanes = visibleLanes();
           let idx = Math.floor(Math.random() * lanes);
-          if (activeHolding && lanes > 1 && idx === activeHolding.agentIdx) {
-            idx = (idx + 1) % lanes; // blocked agent stays paused; other agents keep working
+          if (holdingAgents.has(idx) && lanes > 1) {
+            idx = (idx + 1) % lanes;
           }
           const op = ROUTINE_OPS[Math.floor(Math.random() * ROUTINE_OPS.length)];
-          const note = MIST_NOTES[Math.floor(Math.random() * MIST_NOTES.length)];
           const pan = lanes === 1 ? 0 : ((idx / Math.max(1, lanes - 1)) * 0.8 - 0.4);
-          playRoutineOp(idx, note, pan, 1.0);
-          pushScoreEvent(idx, 'mist', op, 1);
-          if (!activeHolding) {
-            setReadout(`${laneLabel(idx)} · ${op}`, `${routineTexture} · ${selectedPack.split('-')[0]}`);
+          routineCountInWindow += Math.max(1, Math.round(agentCount / 8));
+          const effRender = effectiveRoutineRenderMode();
+          if (effRender === 'tactile') {
+            playTactileFootprint(idx, pan, 0.9);
+          } else if (effRender === 'blend') {
+            playTactileFootprint(idx, pan, 0.55);
+          }
+          pushScoreEvent(idx, 'routine', op, 1);
+          if (holdingAgents.size === 0) {
+            setReadout(`${laneLabel(idx)} · ${op}`, effRender === 'tactile' ? 'Tactile · soft pluck' : 'Swarm Bed · routine');
           }
         }
-        scheduleRoutineMist();
+        scheduleRoutineOps();
       }, delay);
     }
 
@@ -974,29 +1102,32 @@
       ensureAudio();
       isPlaying = true;
       sessionStartPerf = performance.now();
+      beatIndex = 0;
       beatCountInCycle = 0;
+      routineCountInWindow = 0;
+      normDensity = 0.2;
+      currentBpm = 67.0;
       activePhase = 1;
-      phaseMultiplier = 0.95;
-      pendingKeyEvent = { kind: 'start', count: 1, agentIdx: 0, label: 'boot' };
+      pendingQueue = [{ kind: 'start', count: 1, agentIdx: 0, label: 'start' }];
       document.getElementById('playBtn').textContent = 'Pause';
       document.getElementById('playBtn').classList.add('playing');
       heartbeatTick();
-      scheduleRoutineMist();
+      telemetryWindowTick();
+      scheduleRoutineOps();
     }
 
     function stopSession() {
       isPlaying = false;
       if (hbTimer) { clearTimeout(hbTimer); hbTimer = null; }
+      if (telemetryTimer) { clearTimeout(telemetryTimer); telemetryTimer = null; }
       if (simTimer) { clearTimeout(simTimer); simTimer = null; }
-      if (activeHolding) {
-        activeHolding.ribbon.endPerf = performance.now();
-        activeHolding = null;
-      }
+      const now = performance.now();
+      for (const entry of holdingAgents.values()) entry.ribbon.endPerf = now;
+      holdingAgents.clear();
       document.getElementById('resolveBtn').classList.add('hidden');
-      pendingKeyEvent = null;
+      pendingQueue = [];
       activePhase = 0;
-      phaseMultiplier = 1.0;
-      duckMist(false);
+      setSwarmBedTarget(false, 450, 0.0001, 0.4);
       document.getElementById('playBtn').textContent = 'Play';
       document.getElementById('playBtn').classList.remove('playing');
       updateMeta();
@@ -1045,7 +1176,7 @@
 
       const now = performance.now();
       const pxPerMs = (playheadX - leftMargin) / (WINDOW_SPAN_MS * 0.86);
-      const beatMs = computeHarmonicBaseMs(currentScopeInfo().windowMs);
+      const beatMs = 60000 / Math.max(64, Math.min(70, currentBpm));
       ctx.strokeStyle = 'rgba(22, 21, 19, 0.055)';
       ctx.lineWidth = 1;
       const firstBar = Math.floor((now - WINDOW_SPAN_MS) / (beatMs * 4)) * (beatMs * 4);
@@ -1107,7 +1238,7 @@
       ctx.font = '9.5px "IBM Plex Mono", ui-monospace, monospace';
       ctx.fillText('NOW', playheadX, topPad - 16);
 
-      // Subtle dashed holding tie lines (no heavy solid bar)
+      // Dashed holding span (●---)
       for (const rib of holdingRibbons) {
         if (rib.agentIdx >= lanes) continue;
         const y = rowY(rib.agentIdx);
@@ -1118,11 +1249,11 @@
         if (x2 <= leftMargin || x1 >= playheadX + 2) continue;
 
         const isActive = rib.endPerf === null;
-        const color = rib.kind === 'escalation' ? '#9a3412' : '#a16207';
+        const color = '#a16207';
 
         ctx.save();
         ctx.strokeStyle = color;
-        ctx.globalAlpha = isActive ? 0.65 : 0.28;
+        ctx.globalAlpha = isActive ? 0.70 : 0.28;
         ctx.lineWidth = 1.8;
         ctx.setLineDash([4, 4]);
         ctx.beginPath();
@@ -1141,7 +1272,8 @@
         ctx.restore();
       }
 
-      // Draw scrolling score notes
+      // Draw scrolling score glyphs matching Spec Table:
+      // ○ routine | ■ milestone/start | ●--- holding + F4 4th-beat | ▲ fail | ◆ escalate | │ heartbeat
       for (const ev of scoreEvents) {
         if (ev.agentIdx >= lanes) continue;
         const ageMs = now - ev.tPerf;
@@ -1163,68 +1295,74 @@
           ctx.moveTo(x, y - tickH);
           ctx.lineTo(x, y + tickH);
           ctx.stroke();
-        } else if (ev.kind === 'mist') {
-          ctx.strokeStyle = routineTexture === 'mist' ? '#78716c' : '#2f5e4e';
+        } else if (ev.kind === 'routine') {
+          // Faint hollow circle (○)
+          ctx.strokeStyle = effectiveRoutineRenderMode() === 'tactile' ? '#2f5e4e' : '#8c857b';
           ctx.fillStyle = '#faf9f5';
-          ctx.lineWidth = 1.2;
+          ctx.lineWidth = 1.1;
           ctx.beginPath();
-          ctx.arc(x, y, 3.2 + fresh * 1.4, 0, Math.PI * 2);
+          ctx.arc(x, y, 2.9 + fresh * 1.1, 0, Math.PI * 2);
           ctx.fill();
           ctx.stroke();
-        } else if (ev.kind === 'start') {
-          ctx.strokeStyle = '#161513';
-          ctx.lineWidth = 1.5;
-          ctx.beginPath();
-          ctx.arc(x, y, 5.5 + fresh * 2, 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.fillStyle = '#161513';
-          ctx.beginPath();
-          ctx.arc(x, y, 2.2, 0, Math.PI * 2);
-          ctx.fill();
-        } else if (ev.kind === 'milestone') {
-          ctx.fillStyle = '#2f5e4e';
-          ctx.beginPath();
-          ctx.arc(x, y, 4.6 + fresh * 2, 0, Math.PI * 2);
-          ctx.fill();
+        } else if (ev.kind === 'start' || ev.kind === 'milestone') {
+          // Solid square (■)
+          const s = 4.5 + fresh * 1.6;
+          ctx.fillStyle = ev.kind === 'start' ? '#161513' : '#2f5e4e';
+          ctx.fillRect(x - s, y - s, s * 2, s * 2);
           if (ev.label) {
             ctx.font = '10px "IBM Plex Mono", ui-monospace, monospace';
             ctx.textAlign = 'left';
             ctx.fillText(ev.label, x + 8, y - 6);
           }
         } else if (ev.kind === 'blocked') {
-          const r = 5.5 + fresh * 2;
+          // Solid dot (●) anchoring the dashed holding span
           ctx.fillStyle = '#a16207';
           ctx.beginPath();
-          ctx.moveTo(x, y - r);
-          ctx.lineTo(x + r, y);
-          ctx.lineTo(x, y + r);
-          ctx.lineTo(x - r, y);
-          ctx.closePath();
+          ctx.arc(x, y, 4.8 + fresh * 1.8, 0, Math.PI * 2);
           ctx.fill();
           ctx.font = '10px "IBM Plex Mono", ui-monospace, monospace';
           ctx.textAlign = 'left';
-          ctx.fillText('gate', x + 8, y - 6);
+          ctx.fillText(ev.label || 'await', x + 8, y - 6);
         } else if (ev.kind === 'tint') {
-          // Hollow diamond marking the subtle 4th-beat holding tint
-          const r = 4.8 + fresh * 1.8;
-          ctx.strokeStyle = activeHolding && activeHolding.kind === 'escalation' ? '#9a3412' : '#a16207';
+          // Double-tick ring marking 4th-beat F4 sus4 hint
+          const r = 4.6 + fresh * 1.6;
+          ctx.strokeStyle = '#a16207';
           ctx.fillStyle = '#faf9f5';
-          ctx.lineWidth = 1.6;
+          ctx.lineWidth = 1.5;
           ctx.beginPath();
-          ctx.moveTo(x, y - r);
-          ctx.lineTo(x + r, y);
-          ctx.lineTo(x, y + r);
-          ctx.lineTo(x - r, y);
-          ctx.closePath();
+          ctx.arc(x, y, r, 0, Math.PI * 2);
           ctx.fill();
           ctx.stroke();
-        } else if (ev.kind === 'kill') {
-          const r = 6 + fresh * 2.2;
+          if (ev.label) {
+            ctx.fillStyle = '#a16207';
+            ctx.font = '9.5px "IBM Plex Mono", ui-monospace, monospace';
+            ctx.textAlign = 'left';
+            ctx.fillText(ev.label, x + 7, y - 6);
+          }
+        } else if (ev.kind === 'fail') {
+          // Triangle (▲)
+          const r = 6 + fresh * 2.0;
           ctx.fillStyle = '#9a3412';
           ctx.beginPath();
           ctx.moveTo(x, y - r);
           ctx.lineTo(x + r * 0.9, y + r * 0.75);
           ctx.lineTo(x - r * 0.9, y + r * 0.75);
+          ctx.closePath();
+          ctx.fill();
+          if (ev.label) {
+            ctx.font = '10px "IBM Plex Mono", ui-monospace, monospace';
+            ctx.textAlign = 'left';
+            ctx.fillText(ev.label, x + 8, y - 6);
+          }
+        } else if (ev.kind === 'escalate') {
+          // Diamond (◆)
+          const r = 6.2 + fresh * 2.0;
+          ctx.fillStyle = '#9a3412';
+          ctx.beginPath();
+          ctx.moveTo(x, y - r);
+          ctx.lineTo(x + r, y);
+          ctx.lineTo(x, y + r);
+          ctx.lineTo(x - r, y);
           ctx.closePath();
           ctx.fill();
           if (ev.label) {
@@ -1273,12 +1411,17 @@
         document.querySelectorAll('[data-tex]').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
         routineTexture = btn.getAttribute('data-tex');
-        const notes = {
-          mist: 'Distant Mist (-32 dB hall wash)',
-          tactile: 'Tactile footprints · soundpack-matched',
-          hybrid: 'Hybrid · soft Mist + tactile footprints'
-        };
-        document.getElementById('modeNote').textContent = notes[routineTexture];
+        // Render-layer only: immediately adjust bed without touching state machine
+        if (isPlaying && activePhase > 0 && activePhase !== 6) {
+          const eff = effectiveRoutineRenderMode();
+          if (eff === 'tactile') {
+            setSwarmBedTarget(false, 450, 0.0001, 0.35);
+          } else {
+            const scaleGain = eff === 'blend' ? 0.65 : 1.0;
+            setSwarmBedTarget(true, 450 + normDensity * 1350, (0.18 + normDensity * 0.22) * scaleGain, 0.5);
+          }
+        }
+        updateMeta();
       });
     });
 

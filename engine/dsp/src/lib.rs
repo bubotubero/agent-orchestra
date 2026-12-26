@@ -5,24 +5,32 @@
 //! - Layer 2 (`fgBus`): Proportional Foreground Key-Event Cues
 //! - Layer 3 (`mistBus`): Distant Reverberant Mist (`820 Hz` LPF, `86%` wet, `-32 dB`)
 
+pub mod bed;
 pub mod biquad;
 pub mod reverb;
 pub mod synth;
 
+use crate::bed::{BED_VOICE_COUNT, SwarmBedEngine};
 use crate::biquad::{Biquad, FilterKind};
 use crate::reverb::ConcertHallReverb;
 use crate::synth::{render_heartbeat, render_voice_note};
 use orchestra_core::AudioBackend;
-use orchestra_protocol::{RenderCommand, SoundpackManifest};
+use orchestra_protocol::{HapticCue, RenderCommand, SoundpackManifest};
 use std::f32::consts::FRAC_PI_4;
 
 pub const DEFAULT_SAMPLE_RATE: u32 = 48_000;
+/// Hard polyphony ceiling: 3 permanent SwarmBed + 1 Heartbeat + max 4 Foreground/Mist = 8 voices.
+pub const MAX_TOTAL_VOICES: usize = 8;
+pub const MAX_HEARTBEAT_VOICES: usize = 1;
+pub const MAX_FOREGROUND_VOICES: usize = MAX_TOTAL_VOICES - BED_VOICE_COUNT - MAX_HEARTBEAT_VOICES;
+/// `-1 dBFS` brickwall soft-knee ceiling (`10^(-1/20) ~= 0.891`).
+const LIMITER_CEILING: f32 = 0.891;
 
 #[derive(Debug, Clone, Copy)]
 pub struct LayerMixerLevels {
     pub heartbeat_gain: f32,
     pub foreground_gain: f32,
-    /// `1.0` corresponds to the calibrated `-32 dB` distant ambient wash; `0.0` disables Mist.
+    /// `1.0` corresponds to the calibrated `-32 dB` distant ambient wash; `0.0` disables Mist/Bed.
     pub mist_gain: f32,
 }
 
@@ -56,15 +64,34 @@ struct ActiveVoice {
     wet_send: f32,
 }
 
-/// Real-time 3-layer stereo DSP renderer implementing `orchestra_core::AudioBackend`.
+impl ActiveVoice {
+    /// Applies a click-free 25 ms linear fade-out from `cursor` and truncates the tail.
+    fn apply_fade_out(&mut self, fade_samples: usize) {
+        let end = (self.cursor + fade_samples).min(self.buf_l.len());
+        let len = end.saturating_sub(self.cursor).max(1);
+        for i in 0..len {
+            let env = 1.0 - (i as f32 / len as f32);
+            self.buf_l[self.cursor + i] *= env;
+            self.buf_r[self.cursor + i] *= env;
+        }
+        self.buf_l.truncate(end);
+        self.buf_r.truncate(end);
+    }
+}
+
+/// Real-time stereo DSP renderer implementing `orchestra_core::AudioBackend`.
 pub struct DspRenderer {
     sample_rate: f32,
     pub soundpack: SoundpackManifest,
     pub levels: LayerMixerLevels,
+    pub last_haptic: Option<HapticCue>,
+    bed: SwarmBedEngine,
     voices: Vec<ActiveVoice>,
     hall: ConcertHallReverb,
     mist_lpf_l: Biquad,
     mist_lpf_r: Biquad,
+    bus_hpf_l: Biquad,
+    bus_hpf_r: Biquad,
     master_lpf_l: Biquad,
     master_lpf_r: Biquad,
     mist_duck_cur: f32,
@@ -79,14 +106,18 @@ impl DspRenderer {
         let warmth_hz = soundpack.hall.warmth_lpf_hz;
         Self {
             sample_rate: sr,
+            bed: SwarmBedEngine::new(sr),
             hall: ConcertHallReverb::new(sr, warmth_hz),
             mist_lpf_l: Biquad::new(FilterKind::Lowpass, mist_hz, 0.55, 0.0, sr),
             mist_lpf_r: Biquad::new(FilterKind::Lowpass, mist_hz, 0.55, 0.0, sr),
+            bus_hpf_l: Biquad::new(FilterKind::Highpass, 80.0, 0.707, 0.0, sr),
+            bus_hpf_r: Biquad::new(FilterKind::Highpass, 80.0, 0.707, 0.0, sr),
             master_lpf_l: Biquad::new(FilterKind::Lowpass, warmth_hz, 0.55, 0.0, sr),
             master_lpf_r: Biquad::new(FilterKind::Lowpass, warmth_hz, 0.55, 0.0, sr),
             soundpack,
             levels: LayerMixerLevels::default(),
-            voices: Vec::with_capacity(64),
+            last_haptic: None,
+            voices: Vec::with_capacity(MAX_TOTAL_VOICES),
             mist_duck_cur: 1.0,
             mist_duck_target: 1.0,
             mist_duck_step: 0.0,
@@ -116,8 +147,55 @@ impl DspRenderer {
         self.soundpack = pack;
     }
 
+    /// Active dynamic voice count (heartbeat + foreground/mist).
     pub fn active_voice_count(&self) -> usize {
         self.voices.len()
+    }
+
+    /// Total active polyphony including the permanent 3-voice `SwarmBedEngine` when active.
+    /// Guaranteed `<= MAX_TOTAL_VOICES (8)`.
+    pub fn total_voice_count(&self) -> usize {
+        self.voices.len() + if self.bed.is_active() { BED_VOICE_COUNT } else { 0 }
+    }
+
+    fn push_voice_capped(&mut self, voice: ActiveVoice) {
+        let fade_samples = (0.025 * self.sample_rate).round() as usize;
+        match voice.bus {
+            BusKind::Heartbeat => {
+                // Keep at most 1 active heartbeat voice
+                self.voices.retain(|v| v.bus != BusKind::Heartbeat);
+                self.voices.push(voice);
+            }
+            BusKind::Foreground | BusKind::Mist => {
+                // Reap finished voices first
+                self.voices.retain(|v| v.cursor < v.buf_l.len());
+                let fg_count = self
+                    .voices
+                    .iter()
+                    .filter(|v| v.bus != BusKind::Heartbeat)
+                    .count();
+                if fg_count >= MAX_FOREGROUND_VOICES {
+                    // Steal oldest foreground/mist voice cleanly without exceeding MAX_TOTAL_VOICES
+                    if let Some(pos) = self
+                        .voices
+                        .iter()
+                        .position(|v| v.bus != BusKind::Heartbeat)
+                    {
+                        self.voices.remove(pos);
+                    }
+                } else if fg_count + 1 == MAX_FOREGROUND_VOICES {
+                    // Pre-trim oldest voice tail to a 25 ms fade-out for smooth upcoming transitions
+                    if let Some(oldest) = self
+                        .voices
+                        .iter_mut()
+                        .find(|v| v.bus != BusKind::Heartbeat && v.cursor > 0)
+                    {
+                        oldest.apply_fade_out(fade_samples);
+                    }
+                }
+                self.voices.push(voice);
+            }
+        }
     }
 
     /// Renders `frames` interleaved stereo `[L, R, L, R, ...]` samples into `out`.
@@ -127,7 +205,7 @@ impl DspRenderer {
         let mist_dry = 1.0 - mist_wet;
 
         for f in 0..frames {
-            // Smooth linear ramp for Mist ducking (-8 dB attack / 650 ms release)
+            // Smooth linear ramp for Bed/Mist ducking (-3 dB / 300 ms on Fail/Escalate)
             if (self.mist_duck_cur - self.mist_duck_target).abs() > 1e-5 {
                 self.mist_duck_cur += self.mist_duck_step;
                 if (self.mist_duck_step < 0.0 && self.mist_duck_cur < self.mist_duck_target)
@@ -137,8 +215,10 @@ impl DspRenderer {
                 }
             }
 
-            let mut dry_l = 0.0f32;
-            let mut dry_r = 0.0f32;
+            let mut hb_l = 0.0f32;
+            let mut hb_r = 0.0f32;
+            let mut fg_dry_l = 0.0f32;
+            let mut fg_dry_r = 0.0f32;
             let mut mist_raw_l = 0.0f32;
             let mut mist_raw_r = 0.0f32;
             let mut rev_in_l = 0.0f32;
@@ -159,16 +239,16 @@ impl DspRenderer {
                 match v.bus {
                     BusKind::Heartbeat => {
                         let g = self.levels.heartbeat_gain;
-                        dry_l += s_l * g;
-                        dry_r += s_r * g;
+                        hb_l += s_l * g;
+                        hb_r += s_r * g;
                         rev_in_l += s_l * g * v.wet_send;
                         rev_in_r += s_r * g * v.wet_send;
                     }
                     BusKind::Foreground => {
                         let g = self.levels.foreground_gain;
                         let dry_mul = (1.0 - v.wet_send * 0.45) * g;
-                        dry_l += s_l * dry_mul;
-                        dry_r += s_r * dry_mul;
+                        fg_dry_l += s_l * dry_mul;
+                        fg_dry_r += s_r * dry_mul;
                         rev_in_l += s_l * g * v.wet_send;
                         rev_in_r += s_r * g * v.wet_send;
                     }
@@ -179,22 +259,34 @@ impl DspRenderer {
                 }
             }
 
-            // Layer 3 Distant Mist Bus: 820 Hz silk LPF -> calibrated -32 dB -> auto-duck -> 86% hall wet
+            // Ambient Swarm Bed (3 permanent voices, modulated smoothly by routine density)
+            let (bed_l, bed_r) = self.bed.next_stereo(self.mist_duck_cur * self.levels.mist_gain);
+            fg_dry_l += bed_l * 0.65;
+            fg_dry_r += bed_r * 0.65;
+            rev_in_l += bed_l * 0.55;
+            rev_in_r += bed_r * 0.55;
+
+            // Layer 3 Distant Mist Bus (Solo/Chamber soft plucks): 820 Hz silk LPF -> -32 dB -> 86% hall wet
             let m_scale = self.levels.mist_gain * 0.08 * self.mist_duck_cur;
             let m_l = self.mist_lpf_l.process(mist_raw_l) * m_scale;
             let m_r = self.mist_lpf_r.process(mist_raw_r) * m_scale;
-            dry_l += m_l * mist_dry;
-            dry_r += m_r * mist_dry;
+            fg_dry_l += m_l * mist_dry;
+            fg_dry_r += m_r * mist_dry;
             rev_in_l += m_l * mist_wet;
             rev_in_r += m_r * mist_wet;
 
             let (wet_l, wet_r) = self.hall.process_stereo(rev_in_l, rev_in_r);
-            let final_l = self.master_lpf_l.process(dry_l + wet_l);
-            let final_r = self.master_lpf_r.process(dry_r + wet_r);
 
-            // Soft analog tanh ceiling prevents clipping while preserving chamber dynamics
-            out[f * 2] = (final_l * 0.94).tanh();
-            out[f * 2 + 1] = (final_r * 0.94).tanh();
+            // 80 Hz HPF on Bed + Foreground + Hall so Heartbeat low-end stays pristine
+            let hpf_l = self.bus_hpf_l.process(fg_dry_l + wet_l);
+            let hpf_r = self.bus_hpf_r.process(fg_dry_r + wet_r);
+
+            let final_l = self.master_lpf_l.process(hb_l + hpf_l);
+            let final_r = self.master_lpf_r.process(hb_r + hpf_r);
+
+            // -1 dBFS (0.891) soft-knee brickwall limiter prevents clipping cleanly
+            out[f * 2] = LIMITER_CEILING * (final_l / LIMITER_CEILING).tanh();
+            out[f * 2 + 1] = LIMITER_CEILING * (final_r / LIMITER_CEILING).tanh();
         }
 
         // Reap finished voices outside the sample loop
@@ -217,7 +309,7 @@ impl AudioBackend for DspRenderer {
                     dub_gap_ms,
                     intensity,
                 );
-                self.voices.push(ActiveVoice {
+                self.push_voice_capped(ActiveVoice {
                     bus: BusKind::Heartbeat,
                     buf_l,
                     buf_r,
@@ -241,13 +333,18 @@ impl AudioBackend for DspRenderer {
                 round_robin_idx,
             } => {
                 let model = self.soundpack.voices.get(voice_slot).model.clone();
-                let n = freqs_hz.len().max(1) as f32;
+                // Respect MAX_FOREGROUND_VOICES per gesture
+                let capped_freqs: Vec<f32> = freqs_hz
+                    .into_iter()
+                    .take(MAX_FOREGROUND_VOICES)
+                    .collect();
+                let n = capped_freqs.len().max(1) as f32;
                 let base_gain = 0.48 * 10.0f32.powf(gain_db / 20.0) / n.powf(0.45);
                 let angle = (pan.clamp(-1.0, 1.0) + 1.0) * FRAC_PI_4;
                 let pan_l = angle.cos();
                 let pan_r = angle.sin();
 
-                for (idx, freq) in freqs_hz.into_iter().enumerate() {
+                for (idx, freq) in capped_freqs.into_iter().enumerate() {
                     let (buf_l, buf_r) = render_voice_note(
                         self.sample_rate,
                         &model,
@@ -258,7 +355,7 @@ impl AudioBackend for DspRenderer {
                     );
                     let delay_samples = (((idx as f32 * stagger_ms) / 1000.0) * self.sample_rate)
                         .round() as usize;
-                    self.voices.push(ActiveVoice {
+                    self.push_voice_capped(ActiveVoice {
                         bus: BusKind::Foreground,
                         buf_l,
                         buf_r,
@@ -282,7 +379,7 @@ impl AudioBackend for DspRenderer {
                     0,
                 );
                 let angle = (pan.clamp(-1.0, 1.0) + 1.0) * FRAC_PI_4;
-                self.voices.push(ActiveVoice {
+                self.push_voice_capped(ActiveVoice {
                     bus: BusKind::Mist,
                     buf_l,
                     buf_r,
@@ -294,6 +391,16 @@ impl AudioBackend for DspRenderer {
                     wet_send: self.soundpack.hall.mist_wet_send,
                 });
             }
+            RenderCommand::UpdateSwarmBed {
+                active,
+                freqs_hz,
+                filter_hz,
+                gain,
+                ramp_ms,
+            } => {
+                self.bed
+                    .update(active, &freqs_hz, filter_hz, gain, ramp_ms);
+            }
             RenderCommand::SetMistDucking { duck_db, ramp_ms } => {
                 self.mist_duck_target = 10.0f32.powf(duck_db.clamp(-18.0, 0.0) / 20.0);
                 let steps = ((ramp_ms.max(20.0) / 1000.0) * self.sample_rate).max(1.0);
@@ -302,34 +409,47 @@ impl AudioBackend for DspRenderer {
             RenderCommand::PlayHoldingTint {
                 freqs_hz,
                 gain_db,
+                double_tick,
                 ..
             } => {
                 let model = self.soundpack.voices.blocked.model.clone();
-                let n = freqs_hz.len().max(1) as f32;
+                let ticks: usize = if double_tick { 2 } else { 1 };
+                let max_notes = (MAX_FOREGROUND_VOICES / ticks).max(1);
+                let capped_freqs: Vec<f32> = freqs_hz.into_iter().take(max_notes).collect();
+                let n = capped_freqs.len().max(1) as f32;
                 let base_gain =
                     10.0f32.powf((gain_db + 12.0).clamp(-24.0, -6.0) / 20.0) / n.powf(0.45);
-                for (idx, freq) in freqs_hz.into_iter().enumerate() {
-                    let (buf_l, buf_r) = render_voice_note(
-                        self.sample_rate,
-                        &model,
-                        freq,
-                        65.0,
-                        0.85,
-                        idx as u32,
-                    );
-                    let delay_samples = ((idx as f32 * 0.028) * self.sample_rate).round() as usize;
-                    self.voices.push(ActiveVoice {
-                        bus: BusKind::Foreground,
-                        buf_l,
-                        buf_r,
-                        cursor: 0,
-                        delay_samples,
-                        pan_l: 0.707,
-                        pan_r: 0.707,
-                        gain: base_gain,
-                        wet_send: 0.45,
-                    });
+                let tick_gap_samples = (0.090 * self.sample_rate).round() as usize;
+
+                for tick in 0..ticks {
+                    let tick_gain = if tick == 0 { base_gain } else { base_gain * 0.72 };
+                    for (idx, &freq) in capped_freqs.iter().enumerate() {
+                        let (buf_l, buf_r) = render_voice_note(
+                            self.sample_rate,
+                            &model,
+                            freq,
+                            45.0,
+                            0.65,
+                            (tick * 4 + idx) as u32,
+                        );
+                        let delay_samples = tick * tick_gap_samples
+                            + ((idx as f32 * 0.022) * self.sample_rate).round() as usize;
+                        self.push_voice_capped(ActiveVoice {
+                            bus: BusKind::Foreground,
+                            buf_l,
+                            buf_r,
+                            cursor: 0,
+                            delay_samples,
+                            pan_l: 0.707,
+                            pan_r: 0.707,
+                            gain: tick_gain,
+                            wet_send: 0.42,
+                        });
+                    }
                 }
+            }
+            RenderCommand::EmitHaptic { cue } => {
+                self.last_haptic = Some(cue);
             }
             RenderCommand::SetPhase { .. } => {}
         }

@@ -448,7 +448,56 @@ impl HarnessManifest {
 // 5. RenderCommand (protocol/schemas/render-command.schema.json)
 // ============================================================================
 
-/// Active continuous holding-state clue (sustained breathing orchestral pedal).
+/// Active scale regime derived from concurrent agent count `n`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ScaleMode {
+    Solo,
+    #[default]
+    Chamber,
+    MultiTeam,
+}
+
+impl ScaleMode {
+    pub const fn from_agent_count(n: u32) -> Self {
+        if n <= 1 {
+            Self::Solo
+        } else if n <= 8 {
+            Self::Chamber
+        } else {
+            Self::MultiTeam
+        }
+    }
+
+    pub const fn default_window_ms(self) -> u32 {
+        match self {
+            Self::Solo => 200,
+            Self::Chamber => 500,
+            Self::MultiTeam => 1000,
+        }
+    }
+
+    pub const fn max_foreground_per_beat(self) -> usize {
+        match self {
+            Self::Solo => 2,
+            Self::Chamber => 2,
+            Self::MultiTeam => 3,
+        }
+    }
+}
+
+/// Synchronized haptic cue dispatched alongside downbeats and foreground state transitions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HapticCue {
+    SoftThud,
+    TactileFootprint,
+    TactileDoubleFootprint,
+    SharpTap,
+    StrongDoubleThud,
+}
+
+/// Active continuous holding-state clue (4th-beat harmonic hint).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum HoldingKind {
@@ -486,11 +535,24 @@ pub enum RenderCommand {
         duck_db: f32,
         ramp_ms: f32,
     },
+    UpdateSwarmBed {
+        active: bool,
+        freqs_hz: Vec<f32>,
+        filter_hz: f32,
+        gain: f32,
+        ramp_ms: f32,
+    },
     PlayHoldingTint {
         kind: HoldingKind,
         freqs_hz: Vec<f32>,
         gain_db: f32,
         lpf_hz: f32,
+        double_tick: bool,
+        holding_count: usize,
+        beat_index: u64,
+    },
+    EmitHaptic {
+        cue: HapticCue,
     },
     SetPhase {
         scope_id: String,
