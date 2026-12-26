@@ -1,6 +1,6 @@
 //! Harmonic-Locked Living Heartbeat Timekeeper (`PulseEngine`, ADR-002 & Spec 02).
 
-use orchestra_protocol::{LifecyclePhase, Scope};
+use orchestra_protocol::{HoldingKind, LifecyclePhase, Scope};
 
 /// Clean musical ratio locking user-configured `window_ms` into `[800, 1500] ms`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -39,6 +39,7 @@ pub struct PulseEngine {
     pub scope: Scope,
     pub window_ms: u32,
     pub phase: LifecyclePhase,
+    pub holding: HoldingKind,
     pub multiplier: f32,
     pub calm_beats_since_distress: u32,
     pub ritardando_step: u8,
@@ -53,6 +54,7 @@ impl PulseEngine {
             scope,
             window_ms: scope.default_window_ms(),
             phase: LifecyclePhase::Dormant,
+            holding: HoldingKind::None,
             multiplier: 1.0,
             calm_beats_since_distress: 0,
             ritardando_step: 0,
@@ -113,6 +115,7 @@ impl PulseEngine {
         self.ritardando_step = 0;
         match phase {
             LifecyclePhase::Dormant => {
+                self.holding = HoldingKind::None;
                 self.multiplier = 1.0;
                 self.next_beat_ms = None;
                 self.next_blocked_reminder_ms = None;
@@ -122,6 +125,7 @@ impl PulseEngine {
                 self.next_beat_ms.get_or_insert(now_ms);
             }
             LifecyclePhase::Flow => {
+                self.holding = HoldingKind::None;
                 self.multiplier = custom_mult.unwrap_or(1.0);
                 self.next_beat_ms.get_or_insert(now_ms);
                 self.next_blocked_reminder_ms = None;
@@ -131,6 +135,7 @@ impl PulseEngine {
                 self.next_beat_ms.get_or_insert(now_ms);
             }
             LifecyclePhase::Blocked => {
+                self.holding = HoldingKind::Blocked;
                 self.multiplier = custom_mult.unwrap_or(0.75);
                 self.blocked_backoff_ms = 4_000;
                 self.next_blocked_reminder_ms = Some(now_ms + self.blocked_backoff_ms);
@@ -142,6 +147,7 @@ impl PulseEngine {
                 self.next_beat_ms.get_or_insert(now_ms);
             }
             LifecyclePhase::Completed => {
+                self.holding = HoldingKind::None;
                 self.multiplier = 1.0;
                 self.next_blocked_reminder_ms = None;
                 self.next_beat_ms = Some(now_ms);
@@ -173,7 +179,10 @@ impl PulseEngine {
             return (true, false, false);
         }
 
-        if self.phase == LifecyclePhase::Distress && !had_distress_event {
+        if self.phase == LifecyclePhase::Distress
+            && !had_distress_event
+            && self.holding != HoldingKind::Escalation
+        {
             self.calm_beats_since_distress += 1;
             if self.calm_beats_since_distress >= 2 {
                 // Smooth physiological deceleration: reduce remaining excess by 25% per beat

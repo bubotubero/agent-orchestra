@@ -71,6 +71,9 @@ pub fn resolve_builtin_voicing(
             }
         }
         SignalType::Blocked => (VoiceSlotKind::Blocked, &[196.00, 261.63, 293.66, 392.00]),
+        SignalType::AttentionResolved => {
+            (VoiceSlotKind::Milestone, &[130.81, 196.00, 293.66, 329.63])
+        }
         SignalType::BudgetCritical => (VoiceSlotKind::Gravity, &[110.00, 164.81, 246.94, 261.63]),
         SignalType::RoutineMist | SignalType::Custom(_) => {
             (VoiceSlotKind::Mist, &[130.81, 196.00, 261.63])

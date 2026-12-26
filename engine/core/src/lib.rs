@@ -13,13 +13,13 @@ pub mod window;
 use crate::adapter::adapt_gesture;
 use crate::harmony::{
     SymbolicGesture, count_common_tone_ties, mist_pitch_for_seq, resolve_builtin_voicing,
-    resolve_custom_intent,
+    resolve_custom_intent, transpose_hz,
 };
 use crate::pulse::PulseEngine;
 use crate::window::{AccumulatedEvent, WindowAccumulator, proportional_magnitude};
 use orchestra_protocol::{
-    CustomSignalIntent, HarnessManifest, LifecyclePhase, OrchestraSignal, ProtocolError,
-    RenderCommand, Salience, Scope, SignalType, SoundpackManifest,
+    CustomSignalIntent, HarnessManifest, HoldingKind, LifecyclePhase, OrchestraSignal,
+    ProtocolError, RenderCommand, Salience, Scope, SignalType, SoundpackManifest,
 };
 use std::collections::BTreeMap;
 
@@ -50,6 +50,7 @@ pub struct EngineCore {
     pending_mist: Vec<(String, f32)>,
     prev_chord_freqs: Vec<f32>,
     mist_ducked: bool,
+    active_holding: HoldingKind,
     seq_id: u64,
     active_scope_id: String,
 }
@@ -68,6 +69,7 @@ impl EngineCore {
             pending_mist: Vec::new(),
             prev_chord_freqs: Vec::new(),
             mist_ducked: false,
+            active_holding: HoldingKind::None,
             seq_id: 0,
             active_scope_id: "default".to_string(),
         })
@@ -307,7 +309,11 @@ impl EngineCore {
                     };
                     (s, f, 1.0, LifecyclePhase::Distress, Some(mult), true)
                 }
-                SignalType::EscalateHuman | SignalType::BudgetCritical => {
+                SignalType::EscalateHuman => {
+                    let (s, f) = resolve_builtin_voicing(&ev.signal_type, ev.count, root);
+                    (s, f, 1.0, LifecyclePhase::Distress, Some(1.50), true)
+                }
+                SignalType::BudgetCritical => {
                     let (s, f) = resolve_builtin_voicing(&ev.signal_type, ev.count, root);
                     (s, f, 1.0, LifecyclePhase::Distress, Some(1.50), true)
                 }
@@ -315,8 +321,20 @@ impl EngineCore {
                     let (s, f) = resolve_builtin_voicing(&ev.signal_type, ev.count, root);
                     (s, f, 1.0, LifecyclePhase::Blocked, None, false)
                 }
+                SignalType::AttentionResolved => {
+                    let (s, f) = resolve_builtin_voicing(&ev.signal_type, ev.count, root);
+                    (s, f, 1.0, LifecyclePhase::Flow, Some(1.0), false)
+                }
                 SignalType::RoutineMist => return,
             };
+
+        let next_holding = match &ev.signal_type {
+            SignalType::Blocked => HoldingKind::Blocked,
+            SignalType::EscalateHuman => HoldingKind::Escalation,
+            SignalType::AttentionResolved => HoldingKind::None,
+            SignalType::AgentCompleted if ev.scope_idle => HoldingKind::None,
+            _ => self.active_holding,
+        };
 
         let should_duck = is_distress || target_phase == LifecyclePhase::Blocked;
         if should_duck && !self.mist_ducked {
@@ -325,7 +343,11 @@ impl EngineCore {
                 duck_db: -8.0,
                 ramp_ms: 80.0,
             });
-        } else if !should_duck && self.mist_ducked && target_phase == LifecyclePhase::Completed {
+        } else if !should_duck
+            && self.mist_ducked
+            && (target_phase == LifecyclePhase::Completed
+                || ev.signal_type == SignalType::AttentionResolved)
+        {
             self.mist_ducked = false;
             cmds.push(RenderCommand::SetMistDucking {
                 duck_db: 0.0,
@@ -338,11 +360,44 @@ impl EngineCore {
             && target_phase == LifecyclePhase::Milestone)
         {
             self.pulse.enter_phase(target_phase, distress_mult, now_ms);
+            self.pulse.holding = next_holding;
             cmds.push(RenderCommand::SetPhase {
                 scope_id: ev.scope_id,
                 phase: self.pulse.phase.as_u8(),
                 effective_bpm: (self.pulse.effective_bpm() * 10.0).round() / 10.0,
             });
+        }
+
+        if next_holding != self.active_holding {
+            self.active_holding = next_holding;
+            let breath_hz = (self.pulse.effective_bpm() / 120.0).clamp(0.15, 0.75);
+            let pedal_cmd = match next_holding {
+                HoldingKind::Blocked => RenderCommand::SetHoldingPedal {
+                    kind: HoldingKind::Blocked,
+                    freqs_hz: transpose_hz(&[196.00, 261.63], root), // G3 + C4 warm suspended 4th
+                    gain_db: -23.0,
+                    lpf_hz: 1100.0,
+                    breath_hz,
+                    ramp_ms: 450.0,
+                },
+                HoldingKind::Escalation => RenderCommand::SetHoldingPedal {
+                    kind: HoldingKind::Escalation,
+                    freqs_hz: transpose_hz(&[130.81, 196.00], root), // C3 + G3 warm gravity pedal
+                    gain_db: -21.0,
+                    lpf_hz: 950.0,
+                    breath_hz,
+                    ramp_ms: 350.0,
+                },
+                HoldingKind::None => RenderCommand::SetHoldingPedal {
+                    kind: HoldingKind::None,
+                    freqs_hz: Vec::new(),
+                    gain_db: -48.0,
+                    lpf_hz: 900.0,
+                    breath_hz: 0.25,
+                    ramp_ms: 350.0,
+                },
+            };
+            cmds.push(pedal_cmd);
         }
 
         let tied_count = count_common_tone_ties(&self.prev_chord_freqs, &freqs);

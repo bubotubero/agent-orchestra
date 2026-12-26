@@ -255,6 +255,23 @@
       color: var(--ink);
       font-weight: 500;
     }
+    .resolve-btn {
+      appearance: none;
+      border: 1px solid var(--brass);
+      background: transparent;
+      color: var(--brass);
+      font-family: 'IBM Plex Mono', ui-monospace, monospace;
+      font-size: 0.74rem;
+      font-weight: 500;
+      padding: 2px 10px;
+      cursor: pointer;
+      transition: background 0.12s, color 0.12s;
+    }
+    .resolve-btn:hover {
+      background: var(--brass);
+      color: var(--paper);
+    }
+    .resolve-btn.hidden { display: none; }
 
     /* Editorial Footnote */
     .note {
@@ -331,7 +348,7 @@
           <span><b class="g-mist">○</b> routine mist</span>
           <span><b class="g-start">◎</b> start</span>
           <span><b class="g-done">●</b> milestone</span>
-          <span><b class="g-block">◆</b> blocked</span>
+          <span><b class="g-block">◆━━</b> holding (waiting)</span>
           <span><b class="g-kill">▲</b> kill / escalate</span>
           <span><b>│</b> heartbeat</span>
         </div>
@@ -341,7 +358,10 @@
 
     <div class="live-line">
       <span id="liveEventText">Ready — press Play to start a live randomized swarm session.</span>
-      <span id="liveLayerTag">—</span>
+      <span style="display:inline-flex; align-items:center; gap:10px;">
+        <button id="resolveBtn" class="resolve-btn hidden">Resolve</button>
+        <span id="liveLayerTag">—</span>
+      </span>
     </div>
 
     <p class="note">
@@ -622,6 +642,72 @@
       mistDuck.gain.setTargetAtTime(on ? 0.38 : 1.0, audioCtx.currentTime, on ? 0.08 : 0.45);
     }
 
+    // Continuous breathing orchestral holding pedal (-23 dB, LPF <= 1100 Hz)
+    let pedalNodes = null;
+    function stopHoldingPedal(rampSec = 0.35) {
+      if (!pedalNodes || !audioCtx) return;
+      const { master, oscs, lfo } = pedalNodes;
+      const now = audioCtx.currentTime;
+      master.gain.cancelScheduledValues(now);
+      master.gain.setValueAtTime(Math.max(0.0001, master.gain.value), now);
+      master.gain.linearRampToValueAtTime(0.0001, now + rampSec);
+      const stopAt = now + rampSec + 0.05;
+      oscs.forEach(o => { try { o.stop(stopAt); } catch (_) {} });
+      try { lfo.stop(stopAt); } catch (_) {}
+      pedalNodes = null;
+    }
+
+    function startHoldingPedal(kind) {
+      stopHoldingPedal(0.15);
+      if (audioMode === 'raw') return;
+      ensureAudio();
+      const now = audioCtx.currentTime;
+      const isEsc = kind === 'escalation';
+      const freqs = isEsc ? [130.81, 196.00] : [196.00, 261.63]; // C3+G3 or G3+C4
+      const targetGain = isEsc ? 0.085 : 0.070; // ~ -21 to -23 dB
+
+      const lpf = audioCtx.createBiquadFilter();
+      lpf.type = 'lowpass';
+      lpf.frequency.value = isEsc ? 950 : 1100;
+      lpf.Q.value = 0.55;
+
+      const breathGain = audioCtx.createGain();
+      breathGain.gain.value = 0.84;
+
+      const lfo = audioCtx.createOscillator();
+      const lfoDepth = audioCtx.createGain();
+      lfo.frequency.value = 0.32;
+      lfoDepth.gain.value = 0.16;
+      lfo.connect(lfoDepth);
+      lfoDepth.connect(breathGain.gain);
+      lfo.start(now);
+
+      const master = audioCtx.createGain();
+      master.gain.setValueAtTime(0.0001, now);
+      master.gain.linearRampToValueAtTime(targetGain, now + 0.45);
+
+      const dry = audioCtx.createGain(); dry.gain.value = 0.55;
+      const wet = audioCtx.createGain(); wet.gain.value = 0.45;
+      lpf.connect(breathGain);
+      breathGain.connect(master);
+      master.connect(dry); dry.connect(fgBus);
+      master.connect(wet); wet.connect(hallConv);
+
+      const oscs = [];
+      freqs.forEach((f) => {
+        [-1.8, 1.8].forEach((cents) => {
+          const osc = audioCtx.createOscillator();
+          osc.type = 'triangle';
+          osc.frequency.value = f * Math.pow(2, cents / 1200);
+          osc.connect(lpf);
+          osc.start(now);
+          oscs.push(osc);
+        });
+      });
+
+      pedalNodes = { master, oscs, lfo };
+    }
+
     // =========================================================================
     // 2. LIVE RANDOMIZED SWARM SIMULATOR (Logically & Timely Reasonable)
     // =========================================================================
@@ -649,10 +735,12 @@
     let hbTimer = null;
     let simTimer = null;
     let beatCountInCycle = 0;
-    let blockedBeatsLeft = 0;
+    let holdingBeatsLeft = 0;
+    let activeHolding = null; // { kind: 'blocked'|'escalation', agentIdx, ribbon }
 
-    // Visual score events: { tPerf, agentIdx (-1 for heartbeat), kind, label, count }
+    // Visual score events & sustained holding tie ribbons
     const scoreEvents = [];
+    const holdingRibbons = [];
     const WINDOW_SPAN_MS = 16000; // 16 seconds visible on the staff
 
     function currentScopeInfo() {
@@ -679,8 +767,11 @@
       const baseMs = computeHarmonicBaseMs(info.windowMs);
       const effMs = Math.max(560, Math.min(1600, Math.round(baseMs / Math.max(0.5, phaseMultiplier))));
       const bpm = Math.round(60000 / effMs);
-      const phaseNames = ['Dormant', 'Starting', 'Flow', 'Milestone', 'Blocked', 'Distress', 'Completed'];
-      document.getElementById('phaseReadout').textContent = phaseNames[activePhase];
+      const phaseNames = ['Dormant', 'Starting', 'Flow', 'Milestone', 'Blocked (Holding)', 'Distress', 'Completed'];
+      const phaseText = activeHolding && activeHolding.kind === 'escalation'
+        ? 'Escalation (Holding)'
+        : phaseNames[activePhase];
+      document.getElementById('phaseReadout').textContent = phaseText;
       document.getElementById('scopeReadout').textContent = `${info.name} · ${info.bodyHz} Hz · W=${info.windowMs} ms`;
       document.getElementById('tempoReadout').textContent = isPlaying && activePhase > 0 ? `${bpm} BPM` : '— BPM';
       return effMs;
@@ -691,6 +782,26 @@
       scoreEvents.push({ tPerf: now, agentIdx, kind, label, count });
       const cutoff = now - WINDOW_SPAN_MS - 3000;
       while (scoreEvents.length > 0 && scoreEvents[0].tPerf < cutoff) scoreEvents.shift();
+      while (holdingRibbons.length > 0 && holdingRibbons[0].endPerf && holdingRibbons[0].endPerf < cutoff) {
+        holdingRibbons.shift();
+      }
+    }
+
+    function resolveHolding(manual = false) {
+      if (!activeHolding) return;
+      const { agentIdx, ribbon } = activeHolding;
+      ribbon.endPerf = performance.now();
+      activeHolding = null;
+      holdingBeatsLeft = 0;
+      stopHoldingPedal(0.35);
+      duckMist(false);
+      document.getElementById('resolveBtn').classList.add('hidden');
+      activePhase = 2;
+      phaseMultiplier = 1.0;
+      playFGSound(PACKS[selectedPack].fg, [130.81, 196.00, 293.66, 329.63], { gain: 0.48, staggerMs: 55, wet: 0.45 });
+      pushScoreEvent(agentIdx, 'milestone', manual ? 'resolved' : 'approved', 1);
+      setReadout(`${AGENT_NAMES[agentIdx]} · ${manual ? 'resolved by human' : 'approved'} — holding pedal released`, 'Resolved · Cadd9');
+      updateMeta();
     }
 
     function triggerDownbeatEvent(ev) {
@@ -708,14 +819,27 @@
         playFGSound(pack.fg, [261.63, 329.63, 392.00, 493.88], { gain: 0.54, staggerMs: 65, atkSec: 0.03, relSec: 2.3, pan, wet: 0.45 });
         pushScoreEvent(ev.agentIdx, 'milestone', ev.label, ev.count);
         setReadout(`${AGENT_NAMES[ev.agentIdx]} · ${ev.label}`, 'Foreground · Cmaj9');
-      } else if (ev.kind === 'blocked') {
+      } else if (ev.kind === 'blocked' || ev.kind === 'escalation') {
+        const isEsc = ev.kind === 'escalation';
         duckMist(true);
-        activePhase = 4;
-        phaseMultiplier = 0.75;
-        blockedBeatsLeft = 4;
-        playFGSound(pack.fg, [196.00, 261.63, 293.66, 392.00], { gain: 0.52, staggerMs: 75, pan, wet: 0.46 });
-        pushScoreEvent(ev.agentIdx, 'blocked', 'approval', 1);
-        setReadout(`${AGENT_NAMES[ev.agentIdx]} · paused waiting for approval`, 'Foreground · Gsus4 (0.75×)');
+        activePhase = isEsc ? 5 : 4;
+        phaseMultiplier = isEsc ? 1.35 : 0.75;
+        holdingBeatsLeft = 6;
+        if (isEsc) {
+          playFGSound(pack.gravity, [130.81, 146.83, 155.56, 196.00], { gain: 0.62, staggerMs: 42, atkSec: 0.22, relSec: 2.6, pan, wet: 0.36 });
+        } else {
+          playFGSound(pack.fg, [196.00, 261.63, 293.66, 392.00], { gain: 0.52, staggerMs: 75, pan, wet: 0.46 });
+        }
+        startHoldingPedal(ev.kind);
+        const ribbon = { agentIdx: ev.agentIdx, kind: ev.kind, startPerf: performance.now(), endPerf: null };
+        holdingRibbons.push(ribbon);
+        activeHolding = { kind: ev.kind, agentIdx: ev.agentIdx, ribbon };
+        document.getElementById('resolveBtn').classList.remove('hidden');
+        pushScoreEvent(ev.agentIdx, isEsc ? 'kill' : 'blocked', isEsc ? 'escalate' : 'gate', 1);
+        setReadout(
+          `${AGENT_NAMES[ev.agentIdx]} · ${isEsc ? 'escalation waiting for human' : 'blocked waiting for approval'} (breathing pedal active)`,
+          isEsc ? 'Holding · Cm9 Pedal' : 'Holding · Gsus4 Pedal'
+        );
       } else if (ev.kind === 'kill') {
         duckMist(true);
         activePhase = 5;
@@ -726,13 +850,13 @@
         phaseMultiplier = ev.count === 1 ? 1.30 : (ev.count <= 4 ? 1.45 : 1.65);
         const freqs = ev.count === 1 ? [196.00, 155.56] : (ev.count <= 4 ? [130.81, 196.00, 155.56] : [65.41, 98.00, 130.81, 155.56, 196.00]);
         playFGSound(ev.count === 1 ? pack.swell : pack.gravity, freqs, { gain: gainLin, staggerMs: ev.count === 1 ? 105 : 38, atkSec: 0.14 + M * 0.14, relSec: 2.2 + M * 1.0, pan, wet: 0.36 });
-        // Mark affected agent lines on the staff
         for (let k = 0; k < Math.min(ev.count, agentCount); k++) {
           const idx = (ev.agentIdx + k) % agentCount;
           pushScoreEvent(idx, 'kill', k === 0 ? `×${ev.count}` : '', ev.count);
         }
         setReadout(`${ev.count} agent${ev.count > 1 ? 's' : ''} killed in window W → 1 unified cue`, `Foreground · M=${M.toFixed(2)}`);
       } else if (ev.kind === 'complete') {
+        stopHoldingPedal(0.35);
         duckMist(false);
         activePhase = 6;
         phaseMultiplier = 0.82;
@@ -756,20 +880,15 @@
         const ev = pendingKeyEvent;
         pendingKeyEvent = null;
         triggerDownbeatEvent(ev);
+      } else if (activeHolding) {
+        holdingBeatsLeft--;
+        if (holdingBeatsLeft <= 0) {
+          resolveHolding(false);
+        }
       } else if (activePhase === 1) {
         activePhase = 2; phaseMultiplier = 1.0; updateMeta();
       } else if (activePhase === 3) {
         activePhase = 2; phaseMultiplier = 1.0; updateMeta();
-      } else if (activePhase === 4) {
-        blockedBeatsLeft--;
-        if (blockedBeatsLeft <= 0) {
-          duckMist(false);
-          activePhase = 2; phaseMultiplier = 1.0;
-          playFGSound(PACKS[selectedPack].fg, [261.63, 329.63, 392.00], { gain: 0.44, staggerMs: 60, wet: 0.45 });
-          pushScoreEvent(0, 'milestone', 'approved', 1);
-          setReadout(`Human approved — swarm resumed flow`, 'Resolved · Cmaj');
-          updateMeta();
-        }
       } else if (activePhase === 5) {
         calmBeatsSinceDistress++;
         if (calmBeatsSinceDistress >= 2) {
@@ -783,7 +902,6 @@
           updateMeta();
         }
       } else if (activePhase === 6) {
-        // Brief rest then begin a fresh logical session cycle
         activePhase = 2;
         phaseMultiplier = 1.0;
         beatCountInCycle = 0;
@@ -793,18 +911,20 @@
       }
 
       // Logically spaced lifecycle moments inside each ~22-beat cycle
-      if (activePhase === 2 && !pendingKeyEvent) {
+      if (activePhase === 2 && !pendingKeyEvent && !activeHolding) {
         if (beatCountInCycle === 7 || beatCountInCycle === 16) {
           const idx = Math.floor(Math.random() * agentCount);
           pendingKeyEvent = { kind: 'milestone', count: 1, agentIdx: idx, label: beatCountInCycle === 7 ? 'tests green' : 'pr ready' };
         } else if (beatCountInCycle === 12) {
           const r = Math.random();
           const idx = Math.floor(Math.random() * agentCount);
-          if (r < 0.55) {
+          if (r < 0.40) {
+            pendingKeyEvent = { kind: 'blocked', count: 1, agentIdx: idx, label: 'gate' };
+          } else if (r < 0.70) {
+            pendingKeyEvent = { kind: 'escalation', count: 1, agentIdx: idx, label: 'escalate' };
+          } else {
             const maxK = Math.min(agentCount, Math.random() < 0.45 ? 1 : (agentCount >= 5 ? Math.min(agentCount, 3 + Math.floor(Math.random() * 4)) : agentCount));
             pendingKeyEvent = { kind: 'kill', count: Math.max(1, maxK), agentIdx: idx, label: 'kill' };
-          } else {
-            pendingKeyEvent = { kind: 'blocked', count: 1, agentIdx: idx, label: 'gate' };
           }
         } else if (beatCountInCycle >= 21) {
           pendingKeyEvent = { kind: 'complete', count: 1, agentIdx: 0, label: 'done' };
@@ -816,7 +936,6 @@
 
     function scheduleRoutineMist() {
       if (!isPlaying) return;
-      // Scale routine cadence gently with agentCount so it stays realistic, never spammy
       const baseDelay = Math.max(380, 1450 - agentCount * 75);
       const jitter = Math.random() * 650;
       simTimer = setTimeout(() => {
@@ -852,6 +971,12 @@
       isPlaying = false;
       if (hbTimer) { clearTimeout(hbTimer); hbTimer = null; }
       if (simTimer) { clearTimeout(simTimer); simTimer = null; }
+      if (activeHolding) {
+        activeHolding.ribbon.endPerf = performance.now();
+        activeHolding = null;
+      }
+      stopHoldingPedal(0.2);
+      document.getElementById('resolveBtn').classList.add('hidden');
       pendingKeyEvent = null;
       activePhase = 0;
       phaseMultiplier = 1.0;
@@ -969,6 +1094,42 @@
       ctx.font = '9.5px "IBM Plex Mono", ui-monospace, monospace';
       ctx.fillText('NOW', playheadX, topPad - 16);
 
+      // Draw sustained holding tie ribbons (continuous visual clue while an agent is blocked/escalated)
+      for (const rib of holdingRibbons) {
+        if (rib.agentIdx >= agentCount) continue;
+        const y = rowY(rib.agentIdx);
+        const rawStartX = playheadX - (now - rib.startPerf) * pxPerMs;
+        const rawEndX = rib.endPerf ? playheadX - (now - rib.endPerf) * pxPerMs : playheadX;
+        const x1 = Math.max(leftMargin, rawStartX);
+        const x2 = Math.min(playheadX, rawEndX);
+        if (x2 <= leftMargin || x1 >= playheadX + 2) continue;
+
+        const isActive = rib.endPerf === null;
+        const color = rib.kind === 'escalation' ? '#9a3412' : '#a16207';
+        const breath = isActive ? 0.55 + 0.35 * Math.sin(now * 0.004) : 0.32;
+
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.globalAlpha = breath;
+        ctx.lineWidth = isActive ? 3.5 : 2.2;
+        ctx.beginPath();
+        ctx.moveTo(x1, y);
+        ctx.lineTo(x2, y);
+        ctx.stroke();
+
+        if (isActive) {
+          ctx.globalAlpha = 0.95;
+          ctx.fillStyle = color;
+          ctx.beginPath();
+          ctx.arc(playheadX, y, 3.8 + Math.sin(now * 0.006) * 0.9, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.font = '9.5px "IBM Plex Mono", ui-monospace, monospace';
+          ctx.textAlign = 'left';
+          ctx.fillText('holding', playheadX + 7, y);
+        }
+        ctx.restore();
+      }
+
       // Draw scrolling score notes
       for (const ev of scoreEvents) {
         if (ev.agentIdx >= agentCount) continue;
@@ -1060,6 +1221,10 @@
       if (isPlaying) stopSession(); else startSession();
     });
 
+    document.getElementById('resolveBtn').addEventListener('click', () => {
+      resolveHolding(true);
+    });
+
     document.getElementById('agentSlider').addEventListener('input', (e) => {
       agentCount = Number(e.target.value);
       document.getElementById('agentCount').textContent = String(agentCount);
@@ -1085,8 +1250,10 @@
         audioMode = btn.getAttribute('data-mode');
         if (audioMode === 'raw') {
           btn.classList.add('raw-mode');
+          stopHoldingPedal(0.15);
           document.getElementById('modeNote').textContent = 'Raw mode — every routine tool call beeps';
         } else {
+          if (activeHolding && isPlaying) startHoldingPedal(activeHolding.kind);
           document.getElementById('modeNote').textContent = '3-layer salience active';
         }
       });

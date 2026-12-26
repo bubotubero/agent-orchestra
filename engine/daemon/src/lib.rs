@@ -5,7 +5,8 @@
 use orchestra_core::EngineCore;
 use orchestra_dsp::{DEFAULT_SAMPLE_RATE, DspRenderer, LayerMixerLevels};
 use orchestra_protocol::{
-    HarnessManifest, LifecyclePhase, OrchestraSignal, Scope, SoundpackManifest,
+    HarnessManifest, HoldingKind, LifecyclePhase, OrchestraSignal, Salience, Scope, SignalType,
+    SoundpackManifest,
 };
 use serde::{Deserialize, Serialize};
 use std::io::{BufRead, BufReader, Read, Write};
@@ -26,6 +27,7 @@ pub const EMBEDDED_CHAMBER_SOUNDPACK: &str =
 pub struct DaemonStatus {
     pub scope: Scope,
     pub phase: u8,
+    pub holding: HoldingKind,
     pub effective_bpm: f32,
     pub window_ms: u32,
     pub soundpack_id: String,
@@ -67,6 +69,7 @@ impl SharedState {
         DaemonStatus {
             scope: self.core.pulse.scope,
             phase: self.core.pulse.phase.as_u8(),
+            holding: self.core.pulse.holding,
             effective_bpm: (self.core.pulse.effective_bpm() * 10.0).round() / 10.0,
             window_ms: self.core.pulse.window_ms,
             soundpack_id: self.core.soundpack.id.clone(),
@@ -381,8 +384,22 @@ fn apply_control(state: &mut SharedState, cmd: ControlCommand) -> Result<DaemonS
         ControlCommand::AckDistress => {
             if state.core.pulse.phase == LifecyclePhase::Distress
                 || state.core.pulse.phase == LifecyclePhase::Blocked
+                || state.core.pulse.holding != HoldingKind::None
             {
-                state.core.pulse.enter_phase(LifecyclePhase::Flow, None, 0);
+                let scope = state.core.pulse.scope;
+                state.core.ingest(OrchestraSignal {
+                    schema_version: "1.0".to_string(),
+                    t_ms: 0,
+                    scope,
+                    scope_id: "control".to_string(),
+                    source_id: "daemon-control".to_string(),
+                    salience: Salience::ForegroundKey,
+                    signal_type: SignalType::AttentionResolved,
+                    count: 1,
+                    pan_hint: 0.0,
+                    scope_idle: false,
+                    reason: Some("ack_distress".to_string()),
+                });
             }
         }
     }

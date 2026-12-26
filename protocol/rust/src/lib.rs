@@ -92,6 +92,7 @@ pub enum SignalType {
     AgentKilled,
     EscalateHuman,
     Blocked,
+    AttentionResolved,
     BudgetCritical,
     RoutineMist,
     Custom(String),
@@ -103,7 +104,7 @@ impl SignalType {
         match self {
             Self::AgentKilled | Self::EscalateHuman => 1,
             Self::BudgetCritical => 2,
-            Self::Blocked => 3,
+            Self::Blocked | Self::AttentionResolved => 3,
             Self::AgentCompleted => 4,
             Self::Startup => 5,
             Self::RoutineMist => 6,
@@ -118,6 +119,7 @@ impl SignalType {
             Self::AgentKilled => "agent_killed",
             Self::EscalateHuman => "escalate_human",
             Self::Blocked => "blocked",
+            Self::AttentionResolved => "attention_resolved",
             Self::BudgetCritical => "budget_critical",
             Self::RoutineMist => "routine_mist",
             Self::Custom(s) => s.as_str(),
@@ -140,6 +142,7 @@ impl<'de> Deserialize<'de> for SignalType {
             "agent_killed" => Self::AgentKilled,
             "escalate_human" => Self::EscalateHuman,
             "blocked" => Self::Blocked,
+            "attention_resolved" => Self::AttentionResolved,
             "budget_critical" => Self::BudgetCritical,
             "routine_mist" => Self::RoutineMist,
             _ => Self::Custom(s),
@@ -445,6 +448,16 @@ impl HarnessManifest {
 // 5. RenderCommand (protocol/schemas/render-command.schema.json)
 // ============================================================================
 
+/// Active continuous holding-state clue (sustained breathing orchestral pedal).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HoldingKind {
+    #[default]
+    None,
+    Blocked,
+    Escalation,
+}
+
 /// Pure deterministic commands emitted by `EngineCore::tick()` and executed by any `AudioBackend`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "cmd")]
@@ -471,6 +484,14 @@ pub enum RenderCommand {
     },
     SetMistDucking {
         duck_db: f32,
+        ramp_ms: f32,
+    },
+    SetHoldingPedal {
+        kind: HoldingKind,
+        freqs_hz: Vec<f32>,
+        gain_db: f32,
+        lpf_hz: f32,
+        breath_hz: f32,
         ramp_ms: f32,
     },
     SetPhase {
