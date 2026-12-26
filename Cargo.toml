@@ -3,6 +3,8 @@ resolver = "2"
 members = [
     "protocol/rust",
     "engine/core",
+    "engine/dsp",
+    "engine/daemon",
 ]
 
 [workspace.package]
