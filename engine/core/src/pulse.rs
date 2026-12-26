@@ -184,14 +184,14 @@ impl PulseEngine {
             LifecyclePhase::Blocked => {
                 self.holding = HoldingKind::Blocked;
                 self.holding_beats = 0;
-                self.multiplier = custom_mult.unwrap_or(1.0);
+                self.multiplier = custom_mult.unwrap_or(0.82);
                 self.blocked_backoff_ms = 3_600;
                 self.next_blocked_reminder_ms = Some(now_ms + self.blocked_backoff_ms);
                 self.next_beat_ms.get_or_insert(now_ms);
                 self.next_window_ms.get_or_insert(now_ms + self.window_ms as u64);
             }
             LifecyclePhase::Distress => {
-                self.multiplier = custom_mult.unwrap_or(1.18).clamp(1.05, 1.35);
+                self.multiplier = custom_mult.unwrap_or(1.30).clamp(1.15, 1.55);
                 self.calm_beats_since_distress = 0;
                 self.next_beat_ms.get_or_insert(now_ms);
                 self.next_window_ms.get_or_insert(now_ms + self.window_ms as u64);

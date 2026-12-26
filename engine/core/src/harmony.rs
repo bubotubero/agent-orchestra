@@ -54,9 +54,7 @@ pub fn resolve_builtin_voicing(
             }
         }
         SignalType::AgentCompleted => {
-            if count <= 1 {
-                (VoiceSlotKind::Milestone, &[261.63, 329.63, 392.00])
-            } else if count <= 4 {
+            if count <= 4 {
                 (VoiceSlotKind::Milestone, &[261.63, 329.63, 392.00, 493.88])
             } else {
                 (VoiceSlotKind::Milestone, &COMPLETE_CADD9_HZ)
@@ -64,22 +62,21 @@ pub fn resolve_builtin_voicing(
         }
         SignalType::AgentKilled => {
             if count <= 1 {
-                (VoiceSlotKind::Gravity, &[196.00, 369.99]) // G3 + F#4 brief tritone accent
+                (VoiceSlotKind::Gravity, &[196.00, 155.56]) // Warm G3 + Eb3 gravity interval
             } else if count <= 4 {
-                (VoiceSlotKind::Gravity, &[130.81, 196.00, 369.99])
+                (VoiceSlotKind::Gravity, &[130.81, 196.00, 155.56]) // Cm warm brass/cello triad
             } else {
-                (VoiceSlotKind::Gravity, &[130.81, 196.00, 293.66, 369.99, 466.16])
+                (VoiceSlotKind::Gravity, &[65.41, 98.00, 130.81, 155.56, 196.00]) // Deep 5-note Cm gravity
             }
         }
         SignalType::EscalateHuman => {
-            if count <= 1 {
-                (VoiceSlotKind::Gravity, &[196.00, 739.99]) // G3 + upper-register F#5
-            } else {
-                (VoiceSlotKind::Gravity, &[130.81, 196.00, 739.99])
-            }
+            (VoiceSlotKind::Gravity, &[130.81, 146.83, 155.56, 196.00]) // Warm low-brass Cm(add9) cluster
         }
         SignalType::Blocked => (VoiceSlotKind::Blocked, &[196.00, 261.63, HOLD_HINT_F4_HZ]),
-        SignalType::AttentionResolved => (VoiceSlotKind::Milestone, &[RESOLVE_E4_HZ, 392.00]),
+        SignalType::AttentionResolved => (
+            VoiceSlotKind::Milestone,
+            &[130.81, 196.00, 293.66, RESOLVE_E4_HZ],
+        ),
         SignalType::BudgetCritical => (VoiceSlotKind::Gravity, &[110.00, 164.81, 246.94, 261.63]),
         SignalType::RoutineMist | SignalType::Custom(_) => {
             (VoiceSlotKind::Mist, &[130.81, 196.00, 261.63])

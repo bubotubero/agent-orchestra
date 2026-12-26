@@ -324,7 +324,7 @@ impl EngineCore {
             if emit_holding_tint && !self.holding_agents.is_empty() {
                 let root = self.effective_root_midi(&self.active_scope_id);
                 let holding_count = self.holding_agents.len();
-                let mut base_freqs = vec![HOLD_HINT_F4_HZ];
+                let mut base_freqs = vec![196.00, 261.63, HOLD_HINT_F4_HZ];
                 if holding_count > 1 {
                     base_freqs.push(HOLD_MULTI_C5_HZ);
                 }
@@ -332,15 +332,15 @@ impl EngineCore {
                 let cycle_lift_db =
                     ((self.pulse.holding_beats / 4).saturating_sub(1) as f32 * 0.8).min(2.4);
                 let (base_db, lpf_hz) = match self.pulse.holding {
-                    HoldingKind::Escalation => (-20.0, 1400.0),
-                    _ => (-22.0, 1250.0),
+                    HoldingKind::Escalation => (-20.0, 1100.0),
+                    _ => (-22.0, 1200.0),
                 };
                 cmds.push(RenderCommand::PlayHoldingTint {
                     kind: self.pulse.holding,
                     freqs_hz: freqs,
                     gain_db: (base_db + cycle_lift_db).min(-18.0),
                     lpf_hz,
-                    double_tick: true,
+                    double_tick: false,
                     holding_count,
                     beat_index: self.pulse.beat_index,
                 });

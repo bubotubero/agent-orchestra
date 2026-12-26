@@ -496,12 +496,11 @@ fn trace_05_forty_agent_multi_team_bed_holding_and_f4_to_e4_resolution() {
         })
         .collect();
     assert!(!holding_tints.is_empty(), "expected 4th-beat holding hints during Phase A");
-    for (t, beat_idx, count, freqs, double_tick) in &holding_tints {
+    for (t, beat_idx, count, freqs, _double_tick) in &holding_tints {
         assert!(
             *beat_idx > 0 && *beat_idx % 4 == 0,
             "holding hint at {t}ms fired on non-4th beat {beat_idx}"
         );
-        assert!(*double_tick, "4th-beat holding hint should be a soft double-tick");
         assert!(
             freqs.iter().any(|&f| (f - 349.23).abs() < 0.5),
             "holding hint must include F4 (349.23 Hz), got {freqs:?}"

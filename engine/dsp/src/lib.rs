@@ -259,12 +259,12 @@ impl DspRenderer {
                 }
             }
 
-            // Ambient Swarm Bed (3 permanent voices, modulated smoothly by routine density)
+            // Ambient Swarm Bed (2 permanent voices, 22% dry / 78% distant hall wet)
             let (bed_l, bed_r) = self.bed.next_stereo(self.mist_duck_cur * self.levels.mist_gain);
-            fg_dry_l += bed_l * 0.65;
-            fg_dry_r += bed_r * 0.65;
-            rev_in_l += bed_l * 0.55;
-            rev_in_r += bed_r * 0.55;
+            fg_dry_l += bed_l * 0.22;
+            fg_dry_r += bed_r * 0.22;
+            rev_in_l += bed_l * 0.78;
+            rev_in_r += bed_r * 0.78;
 
             // Layer 3 Distant Mist Bus (Solo/Chamber soft plucks): 820 Hz silk LPF -> -32 dB -> 86% hall wet
             let m_scale = self.levels.mist_gain * 0.08 * self.mist_duck_cur;
