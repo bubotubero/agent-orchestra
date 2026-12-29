@@ -495,7 +495,7 @@ dependencies = [
 
 [[package]]
 name = "orchestra-core"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "orchestra-protocol",
  "serde_json",
@@ -504,7 +504,7 @@ dependencies = [
 
 [[package]]
 name = "orchestra-daemon"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "orchestra-core",
  "orchestra-dsp",
@@ -516,7 +516,7 @@ dependencies = [
 
 [[package]]
 name = "orchestra-dsp"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "cpal",
  "orchestra-core",
@@ -527,7 +527,7 @@ dependencies = [
 
 [[package]]
 name = "orchestra-hook"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "orchestra-daemon",
  "orchestra-protocol",
@@ -537,7 +537,7 @@ dependencies = [
 
 [[package]]
 name = "orchestra-protocol"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "serde",
 ]
