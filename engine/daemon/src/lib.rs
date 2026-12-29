@@ -113,11 +113,23 @@ impl AudioSink {
 }
 
 struct SharedState {
+    started: Instant,
     core: EngineCore,
     sink: AudioSink,
 }
 
 impl SharedState {
+    fn now_ms(&self) -> u64 {
+        self.started.elapsed().as_millis() as u64
+    }
+
+    /// Stamps incoming live signals onto the daemon's monotonic clock so Unix-epoch
+    /// timestamps from external hooks align with `EngineCore::tick(now_ms)`.
+    fn ingest_live(&mut self, mut sig: OrchestraSignal) {
+        sig.t_ms = self.now_ms();
+        self.core.ingest(sig);
+    }
+
     fn status(&self) -> DaemonStatus {
         DaemonStatus {
             scope: self.core.pulse.scope,
@@ -183,7 +195,11 @@ impl DaemonServer {
             .map_err(|e| format!("failed to set UDP nonblocking: {e}"))?;
         let udp_addr = udp.local_addr().map_err(|e| e.to_string())?;
 
-        let state = Arc::new(Mutex::new(SharedState { core, sink }));
+        let state = Arc::new(Mutex::new(SharedState {
+            started: Instant::now(),
+            core,
+            sink,
+        }));
         let shutdown = Arc::new(AtomicBool::new(false));
         let mut threads = Vec::with_capacity(3);
 
@@ -223,7 +239,7 @@ impl DaemonServer {
                             if let Ok(sig) = serde_json::from_slice::<OrchestraSignal>(&buf[..n])
                                 && let Ok(mut guard) = state.lock()
                             {
-                                guard.core.ingest(sig);
+                                guard.ingest_live(sig);
                             }
                         }
                         Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {
@@ -242,13 +258,12 @@ impl DaemonServer {
             let state = Arc::clone(&state);
             let shutdown = Arc::clone(&shutdown);
             threads.push(thread::spawn(move || {
-                let started = Instant::now();
                 let frames_per_tick = (DEFAULT_SAMPLE_RATE as usize * 20) / 1000;
                 let mut pcm = vec![0.0f32; frames_per_tick * 2];
                 while !shutdown.load(Ordering::Relaxed) {
-                    let now_ms = started.elapsed().as_millis() as u64;
                     if let Ok(mut guard) = state.lock() {
-                        let SharedState { core, sink } = &mut *guard;
+                        let now_ms = guard.now_ms();
+                        let SharedState { core, sink, .. } = &mut *guard;
                         match sink {
                             AudioSink::Headless(dsp) => {
                                 core.tick_into(now_ms, dsp.as_mut());
@@ -398,7 +413,7 @@ fn handle_http_connection(mut stream: TcpStream, state: &Arc<Mutex<SharedState>>
         ("POST", "/v1/signals") => match serde_json::from_slice::<OrchestraSignal>(&body) {
             Ok(sig) => match state.lock() {
                 Ok(mut guard) => {
-                    guard.core.ingest(sig);
+                    guard.ingest_live(sig);
                     write_json(&mut stream, 200, r#"{"ok":true}"#);
                 }
                 Err(_) => write_json(&mut stream, 500, r#"{"error":"lock poisoned"}"#),

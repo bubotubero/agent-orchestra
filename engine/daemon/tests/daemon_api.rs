@@ -152,3 +152,53 @@ fn daemon_end_to_end_http_udp_register_and_control() {
     // Clean shutdown
     server.shutdown();
 }
+
+#[test]
+fn unix_epoch_udp_signal_triggers_active_voices_immediately() {
+    let server = DaemonServer::start(
+        "127.0.0.1:0",
+        "127.0.0.1:0",
+        load_default_soundpack(),
+        Scope::Swarm,
+    )
+    .expect("daemon starts cleanly");
+    let http_addr = server.http_addr();
+    let udp_addr = server.udp_addr();
+
+    // Real-world Unix epoch ms timestamp (year 2026) sent by orchestra-hook
+    let udp_client = UdpSocket::bind("127.0.0.1:0").expect("bind udp client");
+    let startup = OrchestraSignal {
+        schema_version: "1.0.0".to_string(),
+        t_ms: 1_798_536_988_000,
+        scope: Scope::Swarm,
+        scope_id: "win-epoch-test".to_string(),
+        source_id: "antigravity".to_string(),
+        salience: Salience::ForegroundKey,
+        signal_type: SignalType::Startup,
+        count: 1,
+        pan_hint: 0.0,
+        scope_idle: false,
+        reason: None,
+    };
+    udp_client
+        .send_to(&serde_json::to_vec(&startup).unwrap(), udp_addr)
+        .expect("send UDP");
+
+    thread::sleep(Duration::from_millis(120));
+    let (code, body) = http_request(http_addr, "GET", "/v1/status", "application/json", "");
+    assert_eq!(code, 200);
+    let st: DaemonStatus = serde_json::from_str(&body).unwrap();
+    assert!(st.phase >= 1, "expected active phase >= 1, got {}", st.phase);
+    assert!(
+        st.effective_bpm > 40.0,
+        "expected live BPM > 40, got {}",
+        st.effective_bpm
+    );
+    assert!(
+        st.active_voices > 0,
+        "expected active audio voices > 0 immediately after Startup, got 0"
+    );
+
+    server.shutdown();
+}
+

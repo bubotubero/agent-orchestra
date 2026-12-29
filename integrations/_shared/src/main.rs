@@ -122,9 +122,9 @@ fn ensure_daemon_running(addr: &str) {
         cmd.creation_flags(0x0800_0008);
     }
     if cmd.spawn().is_ok() {
-        // Wait briefly so the initial SessionStart UDP signal is received after bind
-        for _ in 0..6 {
-            std::thread::sleep(Duration::from_millis(25));
+        // Wait up to ~1 s on cold start so WASAPI/CoreAudio/ALSA initializes and UDP binds
+        for _ in 0..20 {
+            std::thread::sleep(Duration::from_millis(50));
             if TcpStream::connect_timeout(&sock_addr, Duration::from_millis(25)).is_ok() {
                 break;
             }
