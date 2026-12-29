@@ -71,10 +71,63 @@ fn main() {
                 return;
             }
         } else {
+            if event == "SessionStart" {
+                ensure_daemon_running(&udp_addr);
+            }
             emit_udp_fire_and_forget(&sig, &udp_addr);
         }
     }
 
     // Strict Antigravity camelCase protojson contract: emit empty valid JSON object on stdout.
     println!("{{}}");
+}
+
+/// On `SessionStart`, checks whether `orchestra-daemon` is already listening on `addr`.
+/// If not, spawns the sibling `orchestra-daemon` binary detached and waits briefly for bind.
+fn ensure_daemon_running(addr: &str) {
+    use std::net::{SocketAddr, TcpStream};
+    use std::process::{Command, Stdio};
+    use std::time::Duration;
+
+    let Ok(sock_addr) = addr.parse::<SocketAddr>() else {
+        return;
+    };
+    if TcpStream::connect_timeout(&sock_addr, Duration::from_millis(40)).is_ok() {
+        return;
+    }
+    let Ok(cur_exe) = env::current_exe() else {
+        return;
+    };
+    let Some(dir) = cur_exe.parent() else {
+        return;
+    };
+    let daemon_name = if cfg!(windows) {
+        "orchestra-daemon.exe"
+    } else {
+        "orchestra-daemon"
+    };
+    let daemon_path = dir.join(daemon_name);
+    if !daemon_path.is_file() {
+        return;
+    }
+
+    let mut cmd = Command::new(&daemon_path);
+    cmd.stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        // DETACHED_PROCESS (0x00000008) | CREATE_NO_WINDOW (0x08000000)
+        cmd.creation_flags(0x0800_0008);
+    }
+    if cmd.spawn().is_ok() {
+        // Wait briefly so the initial SessionStart UDP signal is received after bind
+        for _ in 0..6 {
+            std::thread::sleep(Duration::from_millis(25));
+            if TcpStream::connect_timeout(&sock_addr, Duration::from_millis(25)).is_ok() {
+                break;
+            }
+        }
+    }
 }
