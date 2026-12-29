@@ -7,6 +7,8 @@
 
 pub mod bed;
 pub mod biquad;
+#[cfg(feature = "native-audio")]
+pub mod output;
 pub mod reverb;
 pub mod synth;
 

@@ -23,6 +23,15 @@ fail_open() {
 
 OS="$(uname -s 2>/dev/null || echo unknown)"
 ARCH="$(uname -m 2>/dev/null || echo unknown)"
+case "$OS" in
+  MINGW*|MSYS*|CYGWIN*)
+    SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+    if [ -f "${SCRIPT_DIR}/orchestra-hook.cmd" ]; then
+      exec cmd.exe //c "${SCRIPT_DIR}/orchestra-hook.cmd" "$@"
+    fi
+    fail_open
+    ;;
+esac
 case "$OS:$ARCH" in
   Darwin:arm64|Darwin:aarch64) TARGET="aarch64-apple-darwin" ;;
   Darwin:x86_64)               TARGET="x86_64-apple-darwin" ;;

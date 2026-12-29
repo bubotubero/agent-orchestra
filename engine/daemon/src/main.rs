@@ -12,6 +12,7 @@ fn main() {
     let mut udp_addr =
         env::var("ORCHESTRA_UDP_ADDR").unwrap_or_else(|_| DEFAULT_UDP_ADDR.to_string());
     let mut soundpack_path: Option<String> = None;
+    let mut headless = false;
 
     let mut args = env::args().skip(1);
     while let Some(arg) = args.next() {
@@ -26,7 +27,7 @@ fn main() {
                 soundpack_path = args.next();
             }
             "--headless" => {
-                // Default mode in Phase 2 headless builds; accepted for CLI compatibility.
+                headless = true;
             }
             "--help" | "-h" => {
                 println!(
@@ -46,13 +47,15 @@ fn main() {
         None => load_default_soundpack(),
     };
 
-    let server = DaemonServer::start(&http_addr, &udp_addr, soundpack, Scope::Swarm)
-        .expect("failed to start orchestra-daemon");
+    let server =
+        DaemonServer::start_with_options(&http_addr, &udp_addr, soundpack, Scope::Swarm, headless)
+            .expect("failed to start orchestra-daemon");
 
     println!(
-        "orchestra-daemon listening on HTTP {} / UDP {}",
+        "orchestra-daemon listening on HTTP {} / UDP {} [audio: {}]",
         server.http_addr(),
-        server.udp_addr()
+        server.udp_addr(),
+        server.audio_description()
     );
 
     loop {

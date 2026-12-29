@@ -66,9 +66,55 @@ pub enum ControlCommand {
     AckDistress,
 }
 
+enum AudioSink {
+    Headless(Box<DspRenderer>),
+    #[cfg(feature = "native-audio")]
+    Native {
+        output: orchestra_dsp::output::NativeAudioOutput,
+        levels: LayerMixerLevels,
+    },
+}
+
+impl AudioSink {
+    fn total_voice_count(&self) -> usize {
+        match self {
+            AudioSink::Headless(dsp) => dsp.total_voice_count(),
+            #[cfg(feature = "native-audio")]
+            AudioSink::Native { output, .. } => output.total_voice_count(),
+        }
+    }
+
+    fn levels(&self) -> LayerMixerLevels {
+        match self {
+            AudioSink::Headless(dsp) => dsp.levels,
+            #[cfg(feature = "native-audio")]
+            AudioSink::Native { levels, .. } => *levels,
+        }
+    }
+
+    fn set_levels(&mut self, next: LayerMixerLevels) {
+        match self {
+            AudioSink::Headless(dsp) => dsp.levels = next,
+            #[cfg(feature = "native-audio")]
+            AudioSink::Native { output, levels } => {
+                *levels = next;
+                output.set_levels(next);
+            }
+        }
+    }
+
+    fn set_soundpack(&mut self, pack: SoundpackManifest) {
+        match self {
+            AudioSink::Headless(dsp) => dsp.set_soundpack(pack),
+            #[cfg(feature = "native-audio")]
+            AudioSink::Native { output, .. } => output.set_soundpack(pack),
+        }
+    }
+}
+
 struct SharedState {
     core: EngineCore,
-    dsp: DspRenderer,
+    sink: AudioSink,
 }
 
 impl SharedState {
@@ -85,7 +131,7 @@ impl SharedState {
             window_ms: self.core.pulse.window_ms,
             soundpack_id: self.core.soundpack.id.clone(),
             focused_scope_id: self.core.focused_scope_id.clone(),
-            active_voices: self.dsp.total_voice_count(),
+            active_voices: self.sink.total_voice_count(),
         }
     }
 }
@@ -94,21 +140,36 @@ impl SharedState {
 pub struct DaemonServer {
     http_addr: SocketAddr,
     udp_addr: SocketAddr,
+    audio_description: String,
     shutdown: Arc<AtomicBool>,
     threads: Vec<JoinHandle<()>>,
 }
 
 impl DaemonServer {
-    /// Starts HTTP, UDP, and deterministic 20 ms tick/DSP loops bound to the given addresses.
+    /// Starts the daemon in headless mode (used by tests and `--headless`).
     pub fn start(
         http_bind: &str,
         udp_bind: &str,
         soundpack: SoundpackManifest,
         initial_scope: Scope,
     ) -> Result<Self, String> {
+        Self::start_with_options(http_bind, udp_bind, soundpack, initial_scope, true)
+    }
+
+    /// Starts HTTP, UDP, and deterministic 20 ms tick/DSP loops.
+    /// When `headless == false` and built with `--features native-audio`, opens the OS
+    /// default speaker device via `cpal` (falling back gracefully to headless on error).
+    pub fn start_with_options(
+        http_bind: &str,
+        udp_bind: &str,
+        soundpack: SoundpackManifest,
+        initial_scope: Scope,
+        headless: bool,
+    ) -> Result<Self, String> {
         let core = EngineCore::new(soundpack.clone(), initial_scope)
             .map_err(|e| format!("invalid soundpack: {e}"))?;
-        let dsp = DspRenderer::new(soundpack, DEFAULT_SAMPLE_RATE);
+
+        let (sink, audio_description) = init_audio_sink(soundpack, headless);
 
         let tcp = TcpListener::bind(http_bind)
             .map_err(|e| format!("failed to bind HTTP {http_bind}: {e}"))?;
@@ -122,7 +183,7 @@ impl DaemonServer {
             .map_err(|e| format!("failed to set UDP nonblocking: {e}"))?;
         let udp_addr = udp.local_addr().map_err(|e| e.to_string())?;
 
-        let state = Arc::new(Mutex::new(SharedState { core, dsp }));
+        let state = Arc::new(Mutex::new(SharedState { core, sink }));
         let shutdown = Arc::new(AtomicBool::new(false));
         let mut threads = Vec::with_capacity(3);
 
@@ -176,7 +237,7 @@ impl DaemonServer {
             }));
         }
 
-        // 3. 20 ms deterministic engine tick + DSP render loop
+        // 3. 20 ms deterministic engine tick + DSP dispatch loop
         {
             let state = Arc::clone(&state);
             let shutdown = Arc::clone(&shutdown);
@@ -187,9 +248,18 @@ impl DaemonServer {
                 while !shutdown.load(Ordering::Relaxed) {
                     let now_ms = started.elapsed().as_millis() as u64;
                     if let Ok(mut guard) = state.lock() {
-                        let SharedState { core, dsp } = &mut *guard;
-                        core.tick_into(now_ms, dsp);
-                        dsp.render_interleaved(&mut pcm);
+                        let SharedState { core, sink } = &mut *guard;
+                        match sink {
+                            AudioSink::Headless(dsp) => {
+                                core.tick_into(now_ms, dsp.as_mut());
+                                dsp.render_interleaved(&mut pcm);
+                            }
+                            #[cfg(feature = "native-audio")]
+                            AudioSink::Native { output, .. } => {
+                                let cmds = core.tick(now_ms);
+                                output.push_commands(cmds);
+                            }
+                        }
                     }
                     thread::sleep(Duration::from_millis(20));
                 }
@@ -199,6 +269,7 @@ impl DaemonServer {
         Ok(Self {
             http_addr,
             udp_addr,
+            audio_description,
             shutdown,
             threads,
         })
@@ -212,12 +283,42 @@ impl DaemonServer {
         self.udp_addr
     }
 
+    pub fn audio_description(&self) -> &str {
+        &self.audio_description
+    }
+
     pub fn shutdown(mut self) {
         self.shutdown.store(true, Ordering::Relaxed);
         for handle in self.threads.drain(..) {
             let _ = handle.join();
         }
     }
+}
+
+fn init_audio_sink(soundpack: SoundpackManifest, headless: bool) -> (AudioSink, String) {
+    #[cfg(feature = "native-audio")]
+    if !headless {
+        let levels = LayerMixerLevels::default();
+        match orchestra_dsp::output::NativeAudioOutput::try_start(soundpack.clone(), levels) {
+            Ok(output) => {
+                let desc = format!(
+                    "native ({}, {} Hz, {} ch)",
+                    output.info.device_name, output.info.sample_rate, output.info.channels
+                );
+                return (AudioSink::Native { output, levels }, desc);
+            }
+            Err(err) => {
+                eprintln!(
+                    "orchestra-daemon: native audio unavailable ({err}); falling back to headless"
+                );
+            }
+        }
+    }
+    let _ = headless;
+    (
+        AudioSink::Headless(Box::new(DspRenderer::new(soundpack, DEFAULT_SAMPLE_RATE))),
+        "headless".to_string(),
+    )
 }
 
 impl Drop for DaemonServer {
@@ -378,14 +479,14 @@ fn apply_control(state: &mut SharedState, cmd: ControlCommand) -> Result<DaemonS
             foreground_gain,
             mist_gain,
         } => {
-            let cur = state.dsp.levels;
-            state.dsp.levels = LayerMixerLevels {
+            let cur = state.sink.levels();
+            state.sink.set_levels(LayerMixerLevels {
                 heartbeat_gain: heartbeat_gain.unwrap_or(cur.heartbeat_gain).clamp(0.0, 1.5),
                 foreground_gain: foreground_gain
                     .unwrap_or(cur.foreground_gain)
                     .clamp(0.0, 1.5),
                 mist_gain: mist_gain.unwrap_or(cur.mist_gain).clamp(0.0, 1.0),
-            };
+            });
         }
         ControlCommand::SetSoundpack { manifest } => {
             let manifest = *manifest;
@@ -393,7 +494,7 @@ fn apply_control(state: &mut SharedState, cmd: ControlCommand) -> Result<DaemonS
                 .core
                 .set_soundpack(manifest.clone())
                 .map_err(|e| e.to_string())?;
-            state.dsp.set_soundpack(manifest);
+            state.sink.set_soundpack(manifest);
         }
         ControlCommand::AckDistress => {
             if state.core.pulse.phase == LifecyclePhase::Distress
