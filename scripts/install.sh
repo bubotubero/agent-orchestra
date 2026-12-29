@@ -2,7 +2,7 @@
 # Agent Orchestra — One-command installer & updater for macOS and Linux (ADR-008).
 # Usage:
 #   curl -fsSL https://raw.githubusercontent.com/bubotubero/agent-orchestra/main/scripts/install.sh | sh
-#   sh install.sh [--version v0.2.0] [--no-agy] [--uninstall]
+#   sh install.sh [--version v0.3.0] [--no-agy] [--uninstall]
 set -eu
 
 REPO="bubotubero/agent-orchestra"
@@ -34,7 +34,7 @@ Usage:
   install.sh [--version <tag>] [--no-agy] [--uninstall]
 
 Options:
-  --version <tag>  Install a specific release tag (e.g. v0.2.0). Defaults to latest.
+  --version <tag>  Install a specific release tag (e.g. v0.3.0). Defaults to latest.
   --no-agy         Skip running `agy plugin install` after downloading.
   --uninstall      Stop daemon and remove ~/.agent-orchestra.
 EOF

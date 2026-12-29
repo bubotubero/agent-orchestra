@@ -45,9 +45,12 @@ pub struct EngineCore {
     pub pulse: PulseEngine,
     pub root_midi: i32,
     pub focused_scope_id: Option<String>,
+    pub mist_enabled: bool,
     accumulator: WindowAccumulator,
     custom_signals: BTreeMap<String, CustomSignalIntent>,
     workspace_overlays: BTreeMap<String, WorkspaceOverlay>,
+    registered_harnesses: BTreeSet<String>,
+    active_scopes: BTreeSet<String>,
     pending_mist: Vec<(String, f32)>,
     holding_agents: BTreeSet<String>,
     routine_count_in_window: u32,
@@ -67,9 +70,12 @@ impl EngineCore {
             pulse: PulseEngine::new(initial_scope),
             root_midi: 60, // C4 Major / Warm Lydian default
             focused_scope_id: None,
+            mist_enabled: true,
             accumulator: WindowAccumulator::default(),
             custom_signals: BTreeMap::new(),
             workspace_overlays: BTreeMap::new(),
+            registered_harnesses: BTreeSet::new(),
+            active_scopes: BTreeSet::new(),
             pending_mist: Vec::new(),
             holding_agents: BTreeSet::new(),
             routine_count_in_window: 0,
@@ -90,10 +96,21 @@ impl EngineCore {
     /// Handshake registration for a harness manifest (`POST /v1/register`).
     pub fn register_harness(&mut self, manifest: HarnessManifest) -> Result<(), ProtocolError> {
         manifest.validate()?;
+        self.registered_harnesses.insert(manifest.harness_id.clone());
         for (name, intent) in manifest.custom_signals {
             self.custom_signals.insert(name, intent);
         }
         Ok(())
+    }
+
+    /// Returns sorted list of registered harness IDs.
+    pub fn registered_harnesses(&self) -> Vec<String> {
+        self.registered_harnesses.iter().cloned().collect()
+    }
+
+    /// Returns sorted list of observed `scope_id`s.
+    pub fn active_scopes(&self) -> Vec<String> {
+        self.active_scopes.iter().cloned().collect()
     }
 
     /// Applies an isolated `.orchestra.toml` overlay strictly to `scope_id`.
@@ -104,6 +121,24 @@ impl EngineCore {
     /// Sets multi-harness focus (`Some(scope_id)` solos that scope; `None` restores rollup).
     pub fn focus_scope(&mut self, scope_id: Option<String>) {
         self.focused_scope_id = scope_id;
+    }
+
+    /// Sets global root MIDI pitch (clamped to C2..C6) for musical key transposition.
+    pub fn set_root_midi(&mut self, root_midi: i32) {
+        self.root_midi = root_midi.clamp(36, 84);
+    }
+
+    /// Enables or disables Distant Mist globally (`scope_id == None | "all" | "default"`) or for one scope.
+    pub fn set_mist_enabled(&mut self, scope_id: Option<&str>, enabled: bool) {
+        match scope_id {
+            None | Some("all") | Some("default") => {
+                self.mist_enabled = enabled;
+            }
+            Some(id) => {
+                self.workspace_overlays.entry(id.to_string()).or_default().mist_enabled =
+                    Some(enabled);
+            }
+        }
     }
 
     /// Updates active agent count and adapts telemetry coalescing window `w` & `ScaleMode`.
@@ -121,6 +156,7 @@ impl EngineCore {
     /// Ingests one canonical `OrchestraSignal` into the accumulator or Two-Tier Swarm Bed.
     pub fn ingest(&mut self, signal: OrchestraSignal) {
         self.active_scope_id = signal.scope_id.clone();
+        self.active_scopes.insert(signal.scope_id.clone());
 
         // Update listening scope when higher scope appears (or matches active scope)
         if signal.scope != self.pulse.scope {
@@ -166,7 +202,7 @@ impl EngineCore {
                 .workspace_overlays
                 .get(&signal.scope_id)
                 .and_then(|o| o.mist_enabled)
-                .unwrap_or(true);
+                .unwrap_or(self.mist_enabled);
             // Solo & Chamber retain soft articulated plucks; MultiTeam dissolves fully into SwarmBed.
             if mist_allowed && self.pulse.scale_mode != ScaleMode::MultiTeam {
                 self.pending_mist.push((signal.scope_id, signal.pan_hint));

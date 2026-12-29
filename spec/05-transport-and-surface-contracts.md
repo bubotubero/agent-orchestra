@@ -12,7 +12,9 @@ The Rust Conductor daemon (`engine/daemon/`) binds strictly to `127.0.0.1:19420`
 | :--- | :--- | :--- |
 | `POST http://127.0.0.1:19420/v1/signals` | Ingest one `OrchestraSignal` JSON payload (primary) | `< 1.5 ms` |
 | `UDP 127.0.0.1:19420` | Fire-and-forget datagram fallback for ultra-high-frequency swarms | `< 0.4 ms` |
-| `GET http://127.0.0.1:19420/v1/status` | Plain-text / JSON snapshot of active Scope, Phase `0..6`, `window_ms`, and Soundpack | `< 2.0 ms` |
+| `GET http://127.0.0.1:19420/v1/status` | JSON snapshot of active Scope, Phase `0..6`, `window_ms`, Soundpack, and `levels` | `< 2.0 ms` |
+| `GET http://127.0.0.1:19420/v1/soundpacks` | List built-in & discovered soundpack IDs | `< 2.0 ms` |
+| `POST http://127.0.0.1:19420/v1/control` | Mutate master volume, mute, 3-layer mix, soundpack, scope, window, root key, or ack distress | `< 2.0 ms` |
 | `WS ws://127.0.0.1:19420/v1/stream` | Live telemetry + mixer control stream for optional IDE / Antigravity App side panels | Real-time |
 
 **Remote Devboxes, Docker & SSH:** Forward `127.0.0.1:19420` (`ssh -R 19420:127.0.0.1:19420`) so remote agents drive the local Conductor running on the developer's laptop speakers.

@@ -13,6 +13,7 @@ native-audio = ["dep:cpal"]
 [dependencies]
 orchestra-protocol = { path = "../../protocol/rust" }
 orchestra-core = { path = "../core" }
+serde.workspace = true
 cpal = { version = "0.15", optional = true }
 
 [dev-dependencies]

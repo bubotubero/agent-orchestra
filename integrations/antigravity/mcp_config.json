@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "agent-orchestra": {
+      "command": "orchestra-ctl",
+      "args": ["--mcp"],
+      "auxPane": {
+        "resourceUri": "ui://agent-orchestra/mixer",
+        "title": "Agent Orchestra Mixer"
+      }
+    }
+  }
+}

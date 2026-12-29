@@ -18,6 +18,7 @@ use crate::reverb::ConcertHallReverb;
 use crate::synth::{render_heartbeat, render_voice_note};
 use orchestra_core::AudioBackend;
 use orchestra_protocol::{HapticCue, RenderCommand, SoundpackManifest};
+use serde::{Deserialize, Serialize};
 use std::f32::consts::FRAC_PI_4;
 
 pub const DEFAULT_SAMPLE_RATE: u32 = 48_000;
@@ -28,17 +29,30 @@ pub const MAX_FOREGROUND_VOICES: usize = MAX_TOTAL_VOICES - BED_VOICE_COUNT - MA
 /// `-1 dBFS` brickwall soft-knee ceiling (`10^(-1/20) ~= 0.891`).
 const LIMITER_CEILING: f32 = 0.891;
 
-#[derive(Debug, Clone, Copy)]
+fn default_unity() -> f32 {
+    1.0
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct LayerMixerLevels {
+    #[serde(default = "default_unity")]
+    pub master_gain: f32,
+    #[serde(default)]
+    pub muted: bool,
+    #[serde(default = "default_unity")]
     pub heartbeat_gain: f32,
+    #[serde(default = "default_unity")]
     pub foreground_gain: f32,
     /// `1.0` corresponds to the calibrated `-32 dB` distant ambient wash; `0.0` disables Mist/Bed.
+    #[serde(default = "default_unity")]
     pub mist_gain: f32,
 }
 
 impl Default for LayerMixerLevels {
     fn default() -> Self {
         Self {
+            master_gain: 1.0,
+            muted: false,
             heartbeat_gain: 1.0,
             foreground_gain: 1.0,
             mist_gain: 1.0,
@@ -341,8 +355,13 @@ impl DspRenderer {
             let hpf_l = self.bus_hpf_l.process(fg_dry_l + wet_l);
             let hpf_r = self.bus_hpf_r.process(fg_dry_r + wet_r);
 
-            let final_l = self.master_lpf_l.process(hb_l + hpf_l);
-            let final_r = self.master_lpf_r.process(hb_r + hpf_r);
+            let master = if self.levels.muted {
+                0.0
+            } else {
+                self.levels.master_gain.clamp(0.0, 1.5)
+            };
+            let final_l = self.master_lpf_l.process(hb_l + hpf_l) * master;
+            let final_r = self.master_lpf_r.process(hb_r + hpf_r) * master;
 
             // -1 dBFS (0.891) soft-knee brickwall limiter prevents clipping cleanly
             out[f * 2] = LIMITER_CEILING * (final_l / LIMITER_CEILING).tanh();

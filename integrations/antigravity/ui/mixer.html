@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Agent Orchestra — Side-Panel Mixer</title>
+  <style>
+    :root {
+      --bg: #0d1016;
+      --surface: #151a24;
+      --surface-2: #1c2330;
+      --border: rgba(255, 255, 255, 0.08);
+      --text: #eef1f7;
+      --muted: #8b95a7;
+      --accent: #e2b76b;
+      --sage: #7bc9a6;
+      --rose: #e07b7b;
+      --amber: #f0a854;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 14px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 13px;
+      line-height: 1.4;
+    }
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .title {
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+    }
+    .conn-pill {
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+    }
+    .conn-pill.live { color: var(--sage); border-color: rgba(123, 201, 166, 0.35); }
+    .conn-pill.offline { color: var(--rose); border-color: rgba(224, 123, 123, 0.35); }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      margin-bottom: 10px;
+    }
+    .card-title {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      margin-bottom: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .status-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+    .stat {
+      background: var(--surface-2);
+      border-radius: 8px;
+      padding: 8px;
+    }
+    .stat-label { font-size: 10px; color: var(--muted); text-transform: uppercase; }
+    .stat-value { font-size: 14px; font-weight: 600; margin-top: 2px; }
+
+    .row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .row:last-child { margin-bottom: 0; }
+    .slider-wrap {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .slider-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+    }
+    .slider-val { color: var(--accent); font-variant-numeric: tabular-nums; }
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    .btn-group {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    button, select {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 6px 10px;
+      font-size: 12px;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    button:hover, select:hover { border-color: rgba(226, 183, 107, 0.45); }
+    button.active {
+      background: rgba(226, 183, 107, 0.16);
+      border-color: var(--accent);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    button.danger {
+      background: rgba(224, 123, 123, 0.16);
+      border-color: var(--rose);
+      color: var(--rose);
+      font-weight: 600;
+    }
+    button.resolve-btn {
+      width: 100%;
+      margin-top: 10px;
+      background: rgba(240, 168, 84, 0.18);
+      border-color: var(--amber);
+      color: var(--amber);
+      font-weight: 600;
+    }
+    .hidden { display: none; }
+    select { width: 100%; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="title">Agent Orchestra</div>
+    <span id="connPill" class="conn-pill">Connecting…</span>
+  </div>
+
+  <div class="card">
+    <div class="card-title">
+      <span>Live Telemetry</span>
+      <span id="scopeBadge">swarm</span>
+    </div>
+    <div class="status-grid">
+      <div class="stat">
+        <div class="stat-label">Phase</div>
+        <div class="stat-value" id="phaseVal">0 · Dormant</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">Heartbeat</div>
+        <div class="stat-value" id="bpmVal">66.0 BPM</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">Voices</div>
+        <div class="stat-value" id="voicesVal">0 / 8</div>
+      </div>
+    </div>
+    <button id="resolveBtn" class="resolve-btn hidden">Resolve Attention Gate</button>
+  </div>
+
+  <div class="card">
+    <div class="card-title">
+      <span>Master &amp; 3-Layer Mixer</span>
+      <button id="muteBtn">Mute</button>
+    </div>
+    <div class="row">
+      <div class="slider-wrap">
+        <div class="slider-head"><span>Master Volume</span><span id="masterVal" class="slider-val">100%</span></div>
+        <input id="masterSlider" type="range" min="0" max="150" step="1" value="100" />
+      </div>
+    </div>
+    <div class="row">
+      <div class="slider-wrap">
+        <div class="slider-head"><span>Layer 1 · Heartbeat</span><span id="hbVal" class="slider-val">100%</span></div>
+        <input id="hbSlider" type="range" min="0" max="150" step="1" value="100" />
+      </div>
+    </div>
+    <div class="row">
+      <div class="slider-wrap">
+        <div class="slider-head"><span>Layer 2 · Key Cues</span><span id="fgVal" class="slider-val">100%</span></div>
+        <input id="fgSlider" type="range" min="0" max="150" step="1" value="100" />
+      </div>
+    </div>
+    <div class="row">
+      <div class="slider-wrap">
+        <div class="slider-head"><span>Layer 3 · Distant Mist</span><span id="mistVal" class="slider-val">100%</span></div>
+        <input id="mistSlider" type="range" min="0" max="100" step="1" value="100" />
+      </div>
+    </div>
+    <div class="row">
+      <span>Routine Mist Plucks</span>
+      <button id="mistToggleBtn" class="active">Enabled</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title"><span>Soundpack &amp; Key</span></div>
+    <div class="btn-group" id="packGroup" style="margin-bottom: 10px;">
+      <button data-pack="chamber-orchestra" class="active">Chamber</button>
+      <button data-pack="concert-harp-marimba">Harp &amp; Marimba</button>
+      <button data-pack="warm-analog-ambient">Warm Analog</button>
+    </div>
+    <div class="row">
+      <span style="white-space: nowrap;">Root Key</span>
+      <select id="keySelect">
+        <option value="57">A3 (57)</option>
+        <option value="60" selected>C4 (60 · Default)</option>
+        <option value="62">D4 (62)</option>
+        <option value="63">Eb4 (63)</option>
+        <option value="65">F4 (65)</option>
+        <option value="67">G4 (67)</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title"><span>Listening Scope &amp; Window</span></div>
+    <div class="btn-group" id="scopeGroup" style="margin-bottom: 10px;">
+      <button data-scope="single">Solo</button>
+      <button data-scope="swarm" class="active">Chamber</button>
+      <button data-scope="multi_swarm">Multi-Team</button>
+    </div>
+    <div class="row">
+      <div class="slider-wrap">
+        <div class="slider-head"><span>Window W</span><span id="windowVal" class="slider-val">1100 ms</span></div>
+        <input id="windowSlider" type="range" min="150" max="3000" step="50" value="1100" />
+      </div>
+    </div>
+    <div class="row">
+      <span style="white-space: nowrap;">Focus Scope</span>
+      <select id="focusSelect">
+        <option value="">All Scopes (Rollup)</option>
+      </select>
+    </div>
+  </div>
+
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const addr = params.get('addr') || '127.0.0.1:19420';
+    const httpBase = `http://${addr}`;
+    const wsUrl = `ws://${addr}/v1/stream`;
+
+    const PHASES = ['Dormant', 'Starting', 'Flow', 'Milestone', 'Blocked', 'Distress', 'Completed'];
+    const el = (id) => document.getElementById(id);
+
+    let ws = null;
+    let debounceTimer = null;
+    let dragging = false;
+
+    function setConn(state, label) {
+      const pill = el('connPill');
+      pill.textContent = label;
+      pill.className = `conn-pill ${state}`;
+    }
+
+    async function sendControl(payload) {
+      try {
+        const res = await fetch(`${httpBase}/v1/control`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        if (res.ok) {
+          const status = await res.json();
+          applyStatus(status);
+        }
+      } catch (_) {
+        setConn('offline', 'Daemon Offline');
+      }
+    }
+
+    function sendMixDebounced() {
+      clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(() => {
+        sendControl({
+          action: 'set_mix',
+          master_gain: Number(el('masterSlider').value) / 100,
+          heartbeat_gain: Number(el('hbSlider').value) / 100,
+          foreground_gain: Number(el('fgSlider').value) / 100,
+          mist_gain: Number(el('mistSlider').value) / 100,
+        });
+      }, 45);
+    }
+
+    function applyStatus(s) {
+      if (!s) return;
+      el('phaseVal').textContent = `${s.phase} · ${PHASES[s.phase] || 'Unknown'}`;
+      el('bpmVal').textContent = `${Number(s.effective_bpm || 0).toFixed(1)} BPM`;
+      el('voicesVal').textContent = `${s.active_voices ?? 0} / 8`;
+      el('scopeBadge').textContent = s.scale_mode || s.scope || 'swarm';
+
+      const resolveBtn = el('resolveBtn');
+      if ((s.holding_count || 0) > 0 || s.phase === 4 || s.phase === 5) {
+        resolveBtn.classList.remove('hidden');
+      } else {
+        resolveBtn.classList.add('hidden');
+      }
+
+      if (s.levels && !dragging) {
+        const m = Math.round((s.levels.master_gain ?? 1) * 100);
+        const h = Math.round((s.levels.heartbeat_gain ?? 1) * 100);
+        const f = Math.round((s.levels.foreground_gain ?? 1) * 100);
+        const mi = Math.round((s.levels.mist_gain ?? 1) * 100);
+        el('masterSlider').value = m;
+        el('masterVal').textContent = `${m}%`;
+        el('hbSlider').value = h;
+        el('hbVal').textContent = `${h}%`;
+        el('fgSlider').value = f;
+        el('fgVal').textContent = `${f}%`;
+        el('mistSlider').value = mi;
+        el('mistVal').textContent = `${mi}%`;
+
+        const muteBtn = el('muteBtn');
+        muteBtn.textContent = s.levels.muted ? 'Muted' : 'Mute';
+        muteBtn.className = s.levels.muted ? 'danger' : '';
+        muteBtn.dataset.muted = String(Boolean(s.levels.muted));
+      }
+
+      const mistBtn = el('mistToggleBtn');
+      mistBtn.textContent = s.mist_enabled ? 'Enabled' : 'Disabled';
+      mistBtn.className = s.mist_enabled ? 'active' : '';
+      mistBtn.dataset.enabled = String(Boolean(s.mist_enabled));
+
+      document.querySelectorAll('#packGroup button').forEach((b) => {
+        b.classList.toggle('active', b.dataset.pack === s.soundpack_id);
+      });
+      document.querySelectorAll('#scopeGroup button').forEach((b) => {
+        b.classList.toggle('active', b.dataset.scope === s.scope);
+      });
+
+      if (!dragging && s.window_ms) {
+        el('windowSlider').value = s.window_ms;
+        el('windowVal').textContent = `${s.window_ms} ms`;
+      }
+      if (s.root_midi) {
+        el('keySelect').value = String(s.root_midi);
+      }
+
+      const focusSel = el('focusSelect');
+      const scopes = Array.isArray(s.active_scopes) ? s.active_scopes : [];
+      const curFocus = s.focused_scope_id || '';
+      const existing = Array.from(focusSel.options).map((o) => o.value);
+      for (const sc of scopes) {
+        if (!existing.includes(sc)) {
+          const opt = document.createElement('option');
+          opt.value = sc;
+          opt.textContent = sc;
+          focusSel.appendChild(opt);
+        }
+      }
+      focusSel.value = curFocus;
+    }
+
+    async function pollOnce() {
+      try {
+        const res = await fetch(`${httpBase}/v1/status`);
+        if (!res.ok) throw new Error('bad status');
+        const status = await res.json();
+        applyStatus(status);
+        if (!ws || ws.readyState !== WebSocket.OPEN) {
+          setConn('live', 'HTTP Connected');
+        }
+      } catch (_) {
+        setConn('offline', 'Daemon Offline');
+      }
+    }
+
+    function connectWs() {
+      try {
+        ws = new WebSocket(wsUrl);
+        ws.onopen = () => setConn('live', 'WS Live');
+        ws.onmessage = (ev) => {
+          try {
+            const msg = JSON.parse(ev.data);
+            if (msg.status) applyStatus(msg.status);
+          } catch (_) {}
+        };
+        ws.onclose = () => {
+          setConn('offline', 'Reconnecting…');
+          setTimeout(connectWs, 2500);
+        };
+        ws.onerror = () => ws.close();
+      } catch (_) {
+        setTimeout(connectWs, 2500);
+      }
+    }
+
+    for (const [sliderId, labelId] of [
+      ['masterSlider', 'masterVal'],
+      ['hbSlider', 'hbVal'],
+      ['fgSlider', 'fgVal'],
+      ['mistSlider', 'mistVal'],
+    ]) {
+      const s = el(sliderId);
+      s.addEventListener('pointerdown', () => { dragging = true; });
+      s.addEventListener('pointerup', () => { dragging = false; });
+      s.addEventListener('input', () => {
+        el(labelId).textContent = `${s.value}%`;
+        sendMixDebounced();
+      });
+    }
+
+    el('windowSlider').addEventListener('input', (e) => {
+      el('windowVal').textContent = `${e.target.value} ms`;
+      clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(() => {
+        sendControl({ action: 'set_window', window_ms: Number(e.target.value) });
+      }, 60);
+    });
+
+    el('muteBtn').addEventListener('click', () => {
+      const isMuted = el('muteBtn').dataset.muted === 'true';
+      sendControl({ action: 'set_mix', muted: !isMuted });
+    });
+
+    el('mistToggleBtn').addEventListener('click', () => {
+      const enabled = el('mistToggleBtn').dataset.enabled === 'true';
+      sendControl({ action: 'set_mist_enabled', scope_id: null, enabled: !enabled });
+    });
+
+    el('packGroup').addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-pack]');
+      if (btn) sendControl({ action: 'set_soundpack_id', id: btn.dataset.pack });
+    });
+
+    el('scopeGroup').addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-scope]');
+      if (btn) sendControl({ action: 'set_scope', scope: btn.dataset.scope, window_ms: null });
+    });
+
+    el('keySelect').addEventListener('change', (e) => {
+      sendControl({ action: 'set_root_midi', root_midi: Number(e.target.value) });
+    });
+
+    el('focusSelect').addEventListener('change', (e) => {
+      sendControl({ action: 'focus_scope', scope_id: e.target.value || null });
+    });
+
+    el('resolveBtn').addEventListener('click', () => {
+      sendControl({ action: 'ack_distress' });
+    });
+
+    pollOnce();
+    connectWs();
+    setInterval(pollOnce, 2500);
+  </script>
+</body>
+</html>

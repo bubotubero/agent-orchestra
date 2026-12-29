@@ -313,6 +313,13 @@
           <input id="agentSlider" type="range" min="1" max="64" step="1" value="6" />
           <span id="agentCount" class="agent-count">6</span>
         </label>
+        <div class="divider"></div>
+        <label class="agent-ctrl">
+          <span class="ctrl-label">Vol</span>
+          <input id="volumeSlider" type="range" min="0" max="150" step="1" value="100" style="width: 72px;" />
+          <span id="volumeVal" class="agent-count">100%</span>
+        </label>
+        <button id="muteBtn" class="text-tab" type="button">Mute</button>
       </div>
 
       <div class="ctrl-group">
@@ -1396,6 +1403,29 @@
 
     document.getElementById('resolveBtn').addEventListener('click', () => {
       resolveHolding(true);
+    });
+
+    let masterVolume = 1.0;
+    let masterMuted = false;
+    function syncMasterGain() {
+      if (audioCtx && masterOut) {
+        const target = masterMuted ? 0.0 : 0.90 * masterVolume;
+        masterOut.gain.setTargetAtTime(target, audioCtx.currentTime, 0.02);
+      }
+    }
+
+    document.getElementById('volumeSlider').addEventListener('input', (e) => {
+      const pct = Number(e.target.value);
+      masterVolume = pct / 100;
+      document.getElementById('volumeVal').textContent = `${pct}%`;
+      syncMasterGain();
+    });
+
+    document.getElementById('muteBtn').addEventListener('click', (e) => {
+      masterMuted = !masterMuted;
+      e.target.classList.toggle('active', masterMuted);
+      e.target.textContent = masterMuted ? 'Muted' : 'Mute';
+      syncMasterGain();
     });
 
     document.getElementById('agentSlider').addEventListener('input', (e) => {

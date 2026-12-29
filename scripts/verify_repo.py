@@ -68,6 +68,7 @@ for rel in [
     "protocol/schemas/render-command.schema.json",
     "integrations/antigravity/plugin.json",
     "integrations/antigravity/hooks.json",
+    "integrations/antigravity/mcp_config.json",
     "integrations/_shared/default-risk-policy.json",
 ]:
     json.loads((ROOT / rel).read_text())

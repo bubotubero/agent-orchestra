@@ -202,3 +202,104 @@ fn unix_epoch_udp_signal_triggers_active_voices_immediately() {
     server.shutdown();
 }
 
+#[test]
+fn daemon_controls_master_mix_soundpack_id_and_websocket_stream() {
+    let server = DaemonServer::start(
+        "127.0.0.1:0",
+        "127.0.0.1:0",
+        load_default_soundpack(),
+        Scope::Swarm,
+    )
+    .expect("daemon starts cleanly");
+    let http_addr = server.http_addr();
+
+    // 1. List soundpacks
+    let (code, body) = http_request(http_addr, "GET", "/v1/soundpacks", "application/json", "");
+    assert_eq!(code, 200);
+    assert!(body.contains("concert-harp-marimba"));
+
+    // 2. SetMix with master_gain & muted
+    let (code, body) = http_request(
+        http_addr,
+        "POST",
+        "/v1/control",
+        "application/json",
+        r#"{"action":"set_mix","master_gain":0.65,"muted":true,"mist_gain":0.4}"#,
+    );
+    assert_eq!(code, 200);
+    let st: DaemonStatus = serde_json::from_str(&body).unwrap();
+    assert!((st.levels.master_gain - 0.65).abs() < 0.01);
+    assert!(st.levels.muted);
+    assert!((st.levels.mist_gain - 0.4).abs() < 0.01);
+
+    // 3. SetSoundpackId, SetRootMidi, SetMistEnabled
+    let (code, body) = http_request(
+        http_addr,
+        "POST",
+        "/v1/control",
+        "application/json",
+        r#"{"action":"set_soundpack_id","id":"concert-harp-marimba"}"#,
+    );
+    assert_eq!(code, 200);
+    let st: DaemonStatus = serde_json::from_str(&body).unwrap();
+    assert_eq!(st.soundpack_id, "concert-harp-marimba");
+
+    let (code, body) = http_request(
+        http_addr,
+        "POST",
+        "/v1/control",
+        "application/json",
+        r#"{"action":"set_root_midi","root_midi":62}"#,
+    );
+    assert_eq!(code, 200);
+    let st: DaemonStatus = serde_json::from_str(&body).unwrap();
+    assert_eq!(st.root_midi, 62);
+
+    let (code, body) = http_request(
+        http_addr,
+        "POST",
+        "/v1/control",
+        "application/json",
+        r#"{"action":"set_mist_enabled","scope_id":null,"enabled":false}"#,
+    );
+    assert_eq!(code, 200);
+    let st: DaemonStatus = serde_json::from_str(&body).unwrap();
+    assert!(!st.mist_enabled);
+
+    // 4. WebSocket /v1/stream handshake and initial StatusUpdate frame
+    let mut ws = TcpStream::connect(http_addr).expect("connect ws");
+    ws.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+    let req = "GET /v1/stream HTTP/1.1\r\n\
+               Host: 127.0.0.1\r\n\
+               Upgrade: websocket\r\n\
+               Connection: Upgrade\r\n\
+               Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\
+               Sec-WebSocket-Version: 13\r\n\r\n";
+    ws.write_all(req.as_bytes()).unwrap();
+    ws.flush().unwrap();
+
+    let mut head_buf = [0u8; 512];
+    let n = ws.read(&mut head_buf).unwrap();
+    let head_str = String::from_utf8_lossy(&head_buf[..n]);
+    assert!(head_str.contains("101 Switching Protocols"), "got: {head_str}");
+    assert!(head_str.contains("s3pPLMBiTxaQ9kYGzzhZRbK+xOo="));
+
+    // Read initial StatusUpdate frame (may already be in head_buf after \r\n\r\n or next read)
+    let after_headers = head_str
+        .split_once("\r\n\r\n")
+        .map(|(_, rest)| rest.as_bytes().to_vec())
+        .unwrap_or_default();
+    let mut frame_bytes = after_headers;
+    if frame_bytes.len() < 10 {
+        let mut more = [0u8; 1024];
+        if let Ok(m) = ws.read(&mut more) {
+            frame_bytes.extend_from_slice(&more[..m]);
+        }
+    }
+    assert!(!frame_bytes.is_empty(), "expected initial WS text frame");
+    assert_eq!(frame_bytes[0] & 0x0F, 0x1, "expected text frame opcode");
+
+    server.shutdown();
+}
+
+

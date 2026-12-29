@@ -1,5 +1,6 @@
 use orchestra_daemon::{
-    DEFAULT_HTTP_ADDR, DEFAULT_UDP_ADDR, DaemonServer, load_default_soundpack,
+    DEFAULT_HTTP_ADDR, DEFAULT_UDP_ADDR, DaemonServer, config, load_default_soundpack,
+    load_soundpack_by_id,
 };
 use orchestra_protocol::{Scope, SoundpackManifest};
 use std::env;
@@ -43,17 +44,27 @@ fn main() {
         }
     }
 
+    let cfg = config::load_config();
     let soundpack: SoundpackManifest = match soundpack_path {
         Some(path) => {
             let raw = fs::read_to_string(&path).expect("failed to read soundpack TOML");
             toml::from_str(&raw).expect("failed to parse soundpack TOML")
         }
-        None => load_default_soundpack(),
+        None => load_soundpack_by_id(&cfg.soundpack_id).unwrap_or_else(|_| load_default_soundpack()),
     };
 
-    let server =
-        DaemonServer::start_with_options(&http_addr, &udp_addr, soundpack, Scope::Swarm, headless)
-            .expect("failed to start orchestra-daemon");
+    let server = DaemonServer::start_with_config(
+        &http_addr,
+        &udp_addr,
+        soundpack,
+        Scope::Swarm,
+        headless,
+        cfg.levels,
+        cfg.root_midi,
+        cfg.mist_enabled,
+        true,
+    )
+    .expect("failed to start orchestra-daemon");
 
     println!(
         "orchestra-daemon listening on HTTP {} / UDP {} [audio: {}]",

@@ -1,7 +1,11 @@
-//! Cross-platform `127.0.0.1:19420` loopback HTTP + UDP daemon (`orchestra-daemon`).
+//! Cross-platform `127.0.0.1:19420` loopback HTTP + UDP + WebSocket daemon (`orchestra-daemon`).
 //!
 //! Pure sound engine host: zero knowledge of AI harnesses, IDEs, or shells.
 
+pub mod config;
+pub mod ws;
+
+use config::{DaemonConfig, save_config};
 use orchestra_core::EngineCore;
 use orchestra_dsp::{DEFAULT_SAMPLE_RATE, DspRenderer, LayerMixerLevels};
 use orchestra_protocol::{
@@ -9,9 +13,12 @@ use orchestra_protocol::{
     SignalType, SoundpackManifest,
 };
 use serde::{Deserialize, Serialize};
+use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream, UdpSocket};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
@@ -19,9 +26,19 @@ use std::time::{Duration, Instant};
 pub const DEFAULT_HTTP_ADDR: &str = "127.0.0.1:19420";
 pub const DEFAULT_UDP_ADDR: &str = "127.0.0.1:19420";
 
-/// Embedded default soundpack so the daemon can always boot with zero external files.
+/// Embedded built-in soundpacks so the daemon can always boot and switch packs with zero external files.
 pub const EMBEDDED_CHAMBER_SOUNDPACK: &str =
     include_str!("../../soundpacks/chamber-orchestra/soundpack.toml");
+pub const EMBEDDED_HARP_SOUNDPACK: &str =
+    include_str!("../../soundpacks/concert-harp-marimba/soundpack.toml");
+pub const EMBEDDED_ANALOG_SOUNDPACK: &str =
+    include_str!("../../soundpacks/warm-analog-ambient/soundpack.toml");
+
+pub const BUILTIN_SOUNDPACK_IDS: [&str; 3] = [
+    "chamber-orchestra",
+    "concert-harp-marimba",
+    "warm-analog-ambient",
+];
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DaemonStatus {
@@ -37,6 +54,11 @@ pub struct DaemonStatus {
     pub soundpack_id: String,
     pub focused_scope_id: Option<String>,
     pub active_voices: usize,
+    pub levels: LayerMixerLevels,
+    pub root_midi: i32,
+    pub mist_enabled: bool,
+    pub active_scopes: Vec<String>,
+    pub registered_harnesses: Vec<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -56,12 +78,24 @@ pub enum ControlCommand {
         scope_id: Option<String>,
     },
     SetMix {
+        master_gain: Option<f32>,
+        muted: Option<bool>,
         heartbeat_gain: Option<f32>,
         foreground_gain: Option<f32>,
         mist_gain: Option<f32>,
     },
     SetSoundpack {
         manifest: Box<SoundpackManifest>,
+    },
+    SetSoundpackId {
+        id: String,
+    },
+    SetRootMidi {
+        root_midi: i32,
+    },
+    SetMistEnabled {
+        scope_id: Option<String>,
+        enabled: bool,
     },
     AckDistress,
 }
@@ -116,6 +150,9 @@ struct SharedState {
     started: Instant,
     core: EngineCore,
     sink: AudioSink,
+    persist_config: bool,
+    last_broadcast_phase: u8,
+    ws_subscribers: Vec<Sender<String>>,
 }
 
 impl SharedState {
@@ -144,7 +181,36 @@ impl SharedState {
             soundpack_id: self.core.soundpack.id.clone(),
             focused_scope_id: self.core.focused_scope_id.clone(),
             active_voices: self.sink.total_voice_count(),
+            levels: self.sink.levels(),
+            root_midi: self.core.root_midi,
+            mist_enabled: self.core.mist_enabled,
+            active_scopes: self.core.active_scopes(),
+            registered_harnesses: self.core.registered_harnesses(),
         }
+    }
+
+    fn broadcast_ws(&mut self, event: &str) {
+        if self.ws_subscribers.is_empty() {
+            return;
+        }
+        let payload = serde_json::json!({
+            "event": event,
+            "status": self.status(),
+        })
+        .to_string();
+        self.ws_subscribers.retain(|tx| tx.send(payload.clone()).is_ok());
+    }
+
+    fn persist_if_enabled(&self) {
+        if !self.persist_config {
+            return;
+        }
+        save_config(&DaemonConfig {
+            soundpack_id: self.core.soundpack.id.clone(),
+            root_midi: self.core.root_midi,
+            mist_enabled: self.core.mist_enabled,
+            levels: self.sink.levels(),
+        });
     }
 }
 
@@ -168,9 +234,7 @@ impl DaemonServer {
         Self::start_with_options(http_bind, udp_bind, soundpack, initial_scope, true)
     }
 
-    /// Starts HTTP, UDP, and deterministic 20 ms tick/DSP loops.
-    /// When `headless == false` and built with `--features native-audio`, opens the OS
-    /// default speaker device via `cpal` (falling back gracefully to headless on error).
+    /// Starts HTTP, UDP, and deterministic 20 ms tick/DSP loops without disk persistence.
     pub fn start_with_options(
         http_bind: &str,
         udp_bind: &str,
@@ -178,10 +242,39 @@ impl DaemonServer {
         initial_scope: Scope,
         headless: bool,
     ) -> Result<Self, String> {
-        let core = EngineCore::new(soundpack.clone(), initial_scope)
-            .map_err(|e| format!("invalid soundpack: {e}"))?;
+        Self::start_with_config(
+            http_bind,
+            udp_bind,
+            soundpack,
+            initial_scope,
+            headless,
+            LayerMixerLevels::default(),
+            60,
+            true,
+            false,
+        )
+    }
 
-        let (sink, audio_description) = init_audio_sink(soundpack, headless);
+    /// Starts HTTP, UDP, WS `/v1/stream`, and deterministic 20 ms tick/DSP loops with explicit
+    /// initial mixer/key state and optional `~/.agent-orchestra/config.toml` persistence.
+    #[allow(clippy::too_many_arguments)]
+    pub fn start_with_config(
+        http_bind: &str,
+        udp_bind: &str,
+        soundpack: SoundpackManifest,
+        initial_scope: Scope,
+        headless: bool,
+        initial_levels: LayerMixerLevels,
+        root_midi: i32,
+        mist_enabled: bool,
+        persist_config: bool,
+    ) -> Result<Self, String> {
+        let mut core = EngineCore::new(soundpack.clone(), initial_scope)
+            .map_err(|e| format!("invalid soundpack: {e}"))?;
+        core.set_root_midi(root_midi);
+        core.set_mist_enabled(None, mist_enabled);
+
+        let (sink, audio_description) = init_audio_sink(soundpack, initial_levels, headless);
 
         let tcp = TcpListener::bind(http_bind)
             .map_err(|e| format!("failed to bind HTTP {http_bind}: {e}"))?;
@@ -199,11 +292,14 @@ impl DaemonServer {
             started: Instant::now(),
             core,
             sink,
+            persist_config,
+            last_broadcast_phase: 0,
+            ws_subscribers: Vec::new(),
         }));
         let shutdown = Arc::new(AtomicBool::new(false));
         let mut threads = Vec::with_capacity(3);
 
-        // 1. HTTP loopback thread
+        // 1. HTTP + WebSocket loopback thread
         {
             let state = Arc::clone(&state);
             let shutdown = Arc::clone(&shutdown);
@@ -214,7 +310,7 @@ impl DaemonServer {
                             let _ = stream.set_nonblocking(false);
                             let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
                             let _ = stream.set_write_timeout(Some(Duration::from_secs(2)));
-                            handle_http_connection(stream, &state);
+                            handle_http_connection(stream, &state, &shutdown);
                         }
                         Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {
                             thread::sleep(Duration::from_millis(5));
@@ -275,6 +371,11 @@ impl DaemonServer {
                                 output.push_commands(cmds);
                             }
                         }
+                        let cur_phase = guard.core.pulse.phase.as_u8();
+                        if cur_phase != guard.last_broadcast_phase {
+                            guard.last_broadcast_phase = cur_phase;
+                            guard.broadcast_ws("PhaseChanged");
+                        }
                     }
                     thread::sleep(Duration::from_millis(20));
                 }
@@ -310,11 +411,17 @@ impl DaemonServer {
     }
 }
 
-fn init_audio_sink(soundpack: SoundpackManifest, headless: bool) -> (AudioSink, String) {
+fn init_audio_sink(
+    soundpack: SoundpackManifest,
+    initial_levels: LayerMixerLevels,
+    headless: bool,
+) -> (AudioSink, String) {
     #[cfg(feature = "native-audio")]
     if !headless {
-        let levels = LayerMixerLevels::default();
-        match orchestra_dsp::output::NativeAudioOutput::try_start(soundpack.clone(), levels) {
+        match orchestra_dsp::output::NativeAudioOutput::try_start(
+            soundpack.clone(),
+            initial_levels,
+        ) {
             Ok(output) => {
                 let desc = format!(
                     "native ({}, {} Hz, {} ch)",
@@ -323,7 +430,7 @@ fn init_audio_sink(soundpack: SoundpackManifest, headless: bool) -> (AudioSink, 
                 return (
                     AudioSink::Native {
                         output: Box::new(output),
-                        levels,
+                        levels: initial_levels,
                     },
                     desc,
                 );
@@ -336,10 +443,9 @@ fn init_audio_sink(soundpack: SoundpackManifest, headless: bool) -> (AudioSink, 
         }
     }
     let _ = headless;
-    (
-        AudioSink::Headless(Box::new(DspRenderer::new(soundpack, DEFAULT_SAMPLE_RATE))),
-        "headless".to_string(),
-    )
+    let mut dsp = DspRenderer::new(soundpack, DEFAULT_SAMPLE_RATE);
+    dsp.levels = initial_levels;
+    (AudioSink::Headless(Box::new(dsp)), "headless".to_string())
 }
 
 impl Drop for DaemonServer {
@@ -356,7 +462,41 @@ pub fn load_default_soundpack() -> SoundpackManifest {
         .expect("embedded chamber-orchestra soundpack must parse")
 }
 
-fn handle_http_connection(mut stream: TcpStream, state: &Arc<Mutex<SharedState>>) {
+/// Loads a built-in soundpack by ID or looks up `<data_dir>/soundpacks/<id>/soundpack.toml`.
+pub fn load_soundpack_by_id(id: &str) -> Result<SoundpackManifest, String> {
+    let embedded = match id {
+        "chamber-orchestra" => Some(EMBEDDED_CHAMBER_SOUNDPACK),
+        "concert-harp-marimba" => Some(EMBEDDED_HARP_SOUNDPACK),
+        "warm-analog-ambient" => Some(EMBEDDED_ANALOG_SOUNDPACK),
+        _ => None,
+    };
+    if let Some(raw) = embedded {
+        return toml::from_str(raw).map_err(|e| format!("invalid embedded soundpack {id}: {e}"));
+    }
+
+    let mut search_roots: Vec<PathBuf> = Vec::new();
+    if let Some(data_dir) = config::default_data_dir() {
+        search_roots.push(data_dir.join("soundpacks"));
+    }
+    if let Ok(cwd) = std::env::current_dir() {
+        search_roots.push(cwd.join("engine/soundpacks"));
+    }
+    for root in search_roots {
+        let candidate = root.join(id).join("soundpack.toml");
+        if candidate.is_file() {
+            let raw = fs::read_to_string(&candidate)
+                .map_err(|e| format!("failed to read {}: {e}", candidate.display()))?;
+            return toml::from_str(&raw).map_err(|e| format!("invalid soundpack {id}: {e}"));
+        }
+    }
+    Err(format!("unknown soundpack id: {id}"))
+}
+
+fn handle_http_connection(
+    mut stream: TcpStream,
+    state: &Arc<Mutex<SharedState>>,
+    shutdown: &Arc<AtomicBool>,
+) {
     let mut reader = BufReader::new(match stream.try_clone() {
         Ok(s) => s,
         Err(_) => return,
@@ -376,6 +516,8 @@ fn handle_http_connection(mut stream: TcpStream, state: &Arc<Mutex<SharedState>>
 
     let mut content_length = 0usize;
     let mut content_type = String::new();
+    let mut upgrade = String::new();
+    let mut ws_key = String::new();
     loop {
         let mut line = String::new();
         if reader.read_line(&mut line).unwrap_or(0) == 0 {
@@ -390,8 +532,26 @@ fn handle_http_connection(mut stream: TcpStream, state: &Arc<Mutex<SharedState>>
                 content_length = v.trim().parse().unwrap_or(0);
             } else if k.eq_ignore_ascii_case("content-type") {
                 content_type = v.trim().to_ascii_lowercase();
+            } else if k.eq_ignore_ascii_case("upgrade") {
+                upgrade = v.trim().to_ascii_lowercase();
+            } else if k.eq_ignore_ascii_case("sec-websocket-key") {
+                ws_key = v.trim().to_string();
             }
         }
+    }
+
+    if method == "OPTIONS" {
+        write_cors_preflight(&mut stream);
+        return;
+    }
+
+    if method == "GET" && path == "/v1/stream" && upgrade == "websocket" && !ws_key.is_empty() {
+        if ws::write_handshake(&mut stream, &ws_key).is_ok() {
+            let state = Arc::clone(state);
+            let shutdown = Arc::clone(shutdown);
+            thread::spawn(move || handle_ws_client(stream, state, shutdown));
+        }
+        return;
     }
 
     if content_length > 262_144 {
@@ -408,6 +568,10 @@ fn handle_http_connection(mut stream: TcpStream, state: &Arc<Mutex<SharedState>>
     match (method, path) {
         ("GET", "/health") => {
             write_json(&mut stream, 200, r#"{"status":"ok"}"#);
+        }
+        ("GET", "/v1/soundpacks") => {
+            let json = serde_json::json!({ "soundpacks": BUILTIN_SOUNDPACK_IDS }).to_string();
+            write_json(&mut stream, 200, &json);
         }
         ("GET", "/v1/status") => match state.lock() {
             Ok(guard) => {
@@ -439,7 +603,10 @@ fn handle_http_connection(mut stream: TcpStream, state: &Arc<Mutex<SharedState>>
             match parsed {
                 Ok(manifest) => match state.lock() {
                     Ok(mut guard) => match guard.core.register_harness(manifest) {
-                        Ok(()) => write_json(&mut stream, 200, r#"{"ok":true}"#),
+                        Ok(()) => {
+                            guard.broadcast_ws("StatusUpdate");
+                            write_json(&mut stream, 200, r#"{"ok":true}"#);
+                        }
                         Err(e) => {
                             let msg = serde_json::json!({ "error": e.to_string() });
                             write_json(&mut stream, 400, &msg.to_string());
@@ -455,19 +622,16 @@ fn handle_http_connection(mut stream: TcpStream, state: &Arc<Mutex<SharedState>>
         }
         ("POST", "/v1/control") => match serde_json::from_slice::<ControlCommand>(&body) {
             Ok(cmd) => match state.lock() {
-                Ok(mut guard) => {
-                    let res = apply_control(&mut guard, cmd);
-                    match res {
-                        Ok(status) => {
-                            let json = serde_json::to_string(&status).unwrap_or_default();
-                            write_json(&mut stream, 200, &json);
-                        }
-                        Err(e) => {
-                            let msg = serde_json::json!({ "error": e });
-                            write_json(&mut stream, 400, &msg.to_string());
-                        }
+                Ok(mut guard) => match apply_control(&mut guard, cmd) {
+                    Ok(status) => {
+                        let json = serde_json::to_string(&status).unwrap_or_default();
+                        write_json(&mut stream, 200, &json);
                     }
-                }
+                    Err(e) => {
+                        let msg = serde_json::json!({ "error": e });
+                        write_json(&mut stream, 400, &msg.to_string());
+                    }
+                },
                 Err(_) => write_json(&mut stream, 500, r#"{"error":"lock poisoned"}"#),
             },
             Err(e) => {
@@ -477,6 +641,59 @@ fn handle_http_connection(mut stream: TcpStream, state: &Arc<Mutex<SharedState>>
         },
         _ => {
             write_json(&mut stream, 404, r#"{"error":"not found"}"#);
+        }
+    }
+}
+
+fn handle_ws_client(
+    mut stream: TcpStream,
+    state: Arc<Mutex<SharedState>>,
+    shutdown: Arc<AtomicBool>,
+) {
+    let _ = stream.set_read_timeout(Some(Duration::from_millis(50)));
+    let (tx, rx) = mpsc::channel::<String>();
+
+    let initial_msg = {
+        let Ok(mut guard) = state.lock() else {
+            return;
+        };
+        guard.ws_subscribers.push(tx);
+        serde_json::json!({
+            "event": "StatusUpdate",
+            "status": guard.status(),
+        })
+        .to_string()
+    };
+
+    if ws::write_text_frame(&mut stream, &initial_msg).is_err() {
+        return;
+    }
+
+    while !shutdown.load(Ordering::Relaxed) {
+        while let Ok(msg) = rx.try_recv() {
+            if ws::write_text_frame(&mut stream, &msg).is_err() {
+                return;
+            }
+        }
+        match ws::read_frame(&mut stream) {
+            Ok(Some(ws::WsFrame::Text(txt))) => {
+                if let Ok(cmd) = serde_json::from_str::<ControlCommand>(&txt)
+                    && let Ok(mut guard) = state.lock()
+                {
+                    let _ = apply_control(&mut guard, cmd);
+                }
+            }
+            Ok(Some(ws::WsFrame::Ping(payload))) => {
+                if ws::write_pong_frame(&mut stream, &payload).is_err() {
+                    return;
+                }
+            }
+            Ok(Some(ws::WsFrame::Close)) => {
+                let _ = ws::write_close_frame(&mut stream);
+                return;
+            }
+            Ok(Some(ws::WsFrame::Other)) | Ok(None) => {}
+            Err(_) => return,
         }
     }
 }
@@ -496,12 +713,16 @@ fn apply_control(state: &mut SharedState, cmd: ControlCommand) -> Result<DaemonS
             state.core.focus_scope(scope_id);
         }
         ControlCommand::SetMix {
+            master_gain,
+            muted,
             heartbeat_gain,
             foreground_gain,
             mist_gain,
         } => {
             let cur = state.sink.levels();
             state.sink.set_levels(LayerMixerLevels {
+                master_gain: master_gain.unwrap_or(cur.master_gain).clamp(0.0, 1.5),
+                muted: muted.unwrap_or(cur.muted),
                 heartbeat_gain: heartbeat_gain.unwrap_or(cur.heartbeat_gain).clamp(0.0, 1.5),
                 foreground_gain: foreground_gain
                     .unwrap_or(cur.foreground_gain)
@@ -516,6 +737,20 @@ fn apply_control(state: &mut SharedState, cmd: ControlCommand) -> Result<DaemonS
                 .set_soundpack(manifest.clone())
                 .map_err(|e| e.to_string())?;
             state.sink.set_soundpack(manifest);
+        }
+        ControlCommand::SetSoundpackId { id } => {
+            let manifest = load_soundpack_by_id(&id)?;
+            state
+                .core
+                .set_soundpack(manifest.clone())
+                .map_err(|e| e.to_string())?;
+            state.sink.set_soundpack(manifest);
+        }
+        ControlCommand::SetRootMidi { root_midi } => {
+            state.core.set_root_midi(root_midi);
+        }
+        ControlCommand::SetMistEnabled { scope_id, enabled } => {
+            state.core.set_mist_enabled(scope_id.as_deref(), enabled);
         }
         ControlCommand::AckDistress => {
             if state.core.pulse.phase == LifecyclePhase::Distress
@@ -540,7 +775,20 @@ fn apply_control(state: &mut SharedState, cmd: ControlCommand) -> Result<DaemonS
             }
         }
     }
+    state.persist_if_enabled();
+    state.broadcast_ws("StatusUpdate");
     Ok(state.status())
+}
+
+fn write_cors_preflight(stream: &mut TcpStream) {
+    let resp = "HTTP/1.1 204 No Content\r\n\
+        Access-Control-Allow-Origin: *\r\n\
+        Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n\
+        Access-Control-Allow-Headers: Content-Type\r\n\
+        Content-Length: 0\r\n\
+        Connection: close\r\n\r\n";
+    let _ = stream.write_all(resp.as_bytes());
+    let _ = stream.flush();
 }
 
 fn write_json(stream: &mut TcpStream, status_code: u16, body: &str) {
@@ -552,9 +800,16 @@ fn write_json(stream: &mut TcpStream, status_code: u16, body: &str) {
         _ => "Internal Server Error",
     };
     let resp = format!(
-        "HTTP/1.1 {status_code} {reason}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        "HTTP/1.1 {status_code} {reason}\r\n\
+         Content-Type: application/json\r\n\
+         Access-Control-Allow-Origin: *\r\n\
+         Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n\
+         Access-Control-Allow-Headers: Content-Type\r\n\
+         Content-Length: {}\r\n\
+         Connection: close\r\n\r\n{body}",
         body.len()
     );
     let _ = stream.write_all(resp.as_bytes());
     let _ = stream.flush();
 }
+

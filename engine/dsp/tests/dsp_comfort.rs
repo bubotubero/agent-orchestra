@@ -134,6 +134,7 @@ fn distant_mist_solo_stays_below_minus_28_db_rms() {
         heartbeat_gain: 0.0,
         foreground_gain: 0.0,
         mist_gain: 1.0,
+        ..Default::default()
     };
 
     for (i, freq) in [196.0f32, 261.63, 293.66, 329.63].into_iter().enumerate() {
@@ -349,6 +350,37 @@ fn overlapping_voice_stealing_remains_click_free() {
         max_accel < 0.015,
         "voice stealing must remain click-free (<0.015), got {max_accel}"
     );
+}
+
+#[test]
+fn master_gain_and_mute_scale_cleanly() {
+    let pack = load_soundpack("chamber-orchestra");
+    let mut dsp = DspRenderer::new(pack, DEFAULT_SAMPLE_RATE);
+    dsp.execute(RenderCommand::PlayHeartbeat {
+        body_hz: 60.0,
+        dub_gap_ms: 210.0,
+        intensity: 1.0,
+    });
+
+    dsp.levels.muted = true;
+    let mut muted_pcm = vec![0.0f32; 4800 * 2];
+    dsp.render_interleaved(&mut muted_pcm);
+    let muted_peak = muted_pcm.iter().fold(0.0f32, |m, &s| m.max(s.abs()));
+    assert_eq!(muted_peak, 0.0, "muted output must be completely silent");
+
+    dsp.levels.muted = false;
+    dsp.levels.master_gain = 0.5;
+    dsp.execute(RenderCommand::PlayHeartbeat {
+        body_hz: 60.0,
+        dub_gap_ms: 210.0,
+        intensity: 1.0,
+    });
+    let mut half_pcm = vec![0.0f32; 4800 * 2];
+    dsp.render_interleaved(&mut half_pcm);
+    let (half_peak, max_click, non_finite) = analyze_comfort(&half_pcm);
+    assert_eq!(non_finite, 0);
+    assert!(half_peak > 0.01 && half_peak <= 0.90);
+    assert!(max_click < 0.015);
 }
 
 
