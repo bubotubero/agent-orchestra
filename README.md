@@ -8,16 +8,23 @@ I built **Agent Orchestra** to treat agent execution like an acoustic instrument
 
 ---
 
-## Install
+## Install & Update
 
-### Antigravity *(macOS, Windows, Linux — no Rust toolchain required)*
+### Antigravity *(macOS, Windows, Linux — no Rust toolchain or git clone required)*
 
+**macOS / Linux:**
 ```bash
-git clone https://github.com/bubotubero/agent-orchestra.git
-agy plugin install ./agent-orchestra/integrations/antigravity
+curl -fsSL https://raw.githubusercontent.com/bubotubero/agent-orchestra/main/scripts/install.sh | sh
 ```
 
-On first run, the plugin downloads the SHA-256-verified native binaries (`orchestra-hook` and `orchestra-daemon`) from GitHub Releases and starts the local loopback daemon (`127.0.0.1:19420`) in the background. Every subsequent hook call runs in under `2 ms` and fails open if the daemon is offline.
+**Windows (PowerShell):**
+```powershell
+irm https://raw.githubusercontent.com/bubotubero/agent-orchestra/main/scripts/install.ps1 | iex
+```
+
+This downloads the SHA-256-verified Antigravity plugin bundle and native binaries (`orchestra-hook` and `orchestra-daemon`), registers the plugin with `agy`, and starts the local loopback daemon (`127.0.0.1:19420`). Every hook call runs in under `2 ms` and fails open if the daemon is offline.
+
+**To update later:** run `orchestra-update` (or `~/.agent-orchestra/bin/orchestra-update`), or re-run the same one-line install command above. Running `orchestra-hook.sh` / `.cmd` also auto-syncs binaries whenever the plugin's `VERSION` changes, restarting `orchestra-daemon` cleanly.
 
 ### Build & verify from source
 

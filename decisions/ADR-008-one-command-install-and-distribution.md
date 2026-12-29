@@ -18,12 +18,15 @@ Although `engine/` is implemented in Rust for `<2 ms` hook latency, zero-GC real
    - On the **first run only**, if `$PLUGIN_DATA/bin/orchestra-hook` is absent, the launcher downloads the matching platform binary from GitHub Releases (verifying SHA-256 checksum) and silently spawns `orchestra-daemon` in the background.
    - Every subsequent hook call executes the cached native binary directly in **`<2 ms`**.
 3. **Root-Packaged Distribution Bundles:**
-   - While the monorepo keeps `integrations/antigravity/` cleanly separated from `engine/` ([ADR-004](./ADR-004-pure-engine-vs-integrations-split.md)), the release pipeline packages a ready-to-install archive (and Marketplace bundle) with `plugin.json`, `hooks.json`, `mcp_config.json`, `harness.toml`, and the bootstrap shim directly at the bundle root so `agy plugin install` works in a single command.
+   - While the monorepo keeps `integrations/antigravity/` cleanly separated from `engine/` ([ADR-004](./ADR-004-pure-engine-vs-integrations-split.md)), the release pipeline packages a ready-to-install archive (`.tar.gz` and `.zip` with a stamped `VERSION` file) with `plugin.json`, `hooks.json`, `harness.toml`, and the bootstrap shim directly at the bundle root so `agy plugin install` works in a single command.
+4. **Zero-Clone Installers & Idempotent Updates (`scripts/install.sh`, `scripts/install.ps1`):**
+   - End users can install or update in one line (`curl ... | sh` / `irm ... | iex`) or via `orchestra-update`, which verifies SHA-256 checksums, refreshes both the plugin and binaries, and restarts any running `orchestra-daemon`.
+   - Bootstrap shims also compare the plugin's `VERSION` against `~/.agent-orchestra/bin/.version` using zero-fork shell builtins so warm hooks stay `<2 ms` while `agy`-driven plugin updates automatically refresh native binaries.
 
 ## Alternatives Considered & Rejected
 - **Requiring `cargo install` or `npm install -g` Before Plugin Install:** Adds friction and fails for non-Rust developers.
 - **Bundling Node/Python Scripts Only:** Slower cold-start (`30–120 ms` per synchronous hook) and fragile OS audio driver dependencies.
 
 ## Consequences
-- End users get true 1-command installation with zero external runtime dependencies.
-- `integrations/antigravity/hooks.json` will point to the bundled relative shim (`./bin/orchestra-hook`) once release binaries ship in Phase 3.
+- End users get true 1-command installation and 1-command updates with zero external runtime dependencies.
+- `integrations/antigravity/hooks.json` points to the bundled relative shim (`./bin/orchestra-hook.sh` / `bin\orchestra-hook.cmd`).

@@ -38,9 +38,13 @@ fn main() {
             "--dry-run" => {
                 dry_run = true;
             }
+            "--version" | "-V" => {
+                println!("orchestra-hook {}", env!("CARGO_PKG_VERSION"));
+                return;
+            }
             "--help" | "-h" => {
                 println!(
-                    "orchestra-hook --harness antigravity --event <Event> [--addr 127.0.0.1:19420] [--policy path] [--dry-run]"
+                    "orchestra-hook --harness antigravity --event <Event> [--addr 127.0.0.1:19420] [--policy path] [--dry-run] [--version]"
                 );
                 return;
             }

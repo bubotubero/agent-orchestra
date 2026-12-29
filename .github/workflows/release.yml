@@ -86,7 +86,13 @@ jobs:
           mkdir -p plugin-bundle
           cp -r integrations/antigravity/* plugin-bundle/
           chmod +x plugin-bundle/bin/orchestra-hook.sh
+          if [[ "${GITHUB_REF_NAME:-}" == v* ]]; then
+            printf '%s\n' "${GITHUB_REF_NAME#v}" > plugin-bundle/VERSION
+          else
+            python3 -c "import tomllib; print(tomllib.load(open('Cargo.toml','rb'))['workspace']['package']['version'])" > plugin-bundle/VERSION
+          fi
           tar -czf release-assets/agent-orchestra-antigravity-plugin.tar.gz -C plugin-bundle .
+          (cd plugin-bundle && zip -rq ../release-assets/agent-orchestra-antigravity-plugin.zip .)
 
       - name: Generate SHA256SUMS.txt
         run: |
