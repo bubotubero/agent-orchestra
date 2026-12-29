@@ -72,6 +72,14 @@ for rel in [
 ]:
     json.loads((ROOT / rel).read_text())
 
+cargo_meta = tomllib.loads((ROOT / "Cargo.toml").read_text())
+workspace_ver = cargo_meta["workspace"]["package"]["version"]
+plugin_meta = json.loads((ROOT / "integrations/antigravity/plugin.json").read_text())
+if plugin_meta.get("version") != workspace_ver:
+    errors.append(
+        f"integrations/antigravity/plugin.json version ({plugin_meta.get('version')}) != Cargo.toml ({workspace_ver})"
+    )
+
 harness_files = sorted((ROOT / "integrations").glob("*/harness.toml"))
 for hf in harness_files:
     hd = tomllib.loads(hf.read_text())
@@ -79,7 +87,7 @@ for hf in harness_files:
         wb = sig.get("weight_bias", 1.0)
         if not (0.5 <= wb <= 1.5):
             errors.append(f"{hf.name}: {sig_name}.weight_bias out of [0.5, 1.5] bounds ({wb})")
-print(f"[OK] Validated Antigravity JSONs, {len(harness_files)} harness.toml Bounded Intent manifests & all schemas")
+print(f"[OK] Validated Antigravity JSONs (v{workspace_ver}), {len(harness_files)} harness.toml Bounded Intent manifests & all schemas")
 
 # 5. Engine Purity Check (engine/ source & soundpacks must never import AI harness names)
 forbidden = ["PreToolUse", "view_file", "replace_file_content", "manage_subagents"]

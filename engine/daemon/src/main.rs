@@ -29,9 +29,13 @@ fn main() {
             "--headless" => {
                 headless = true;
             }
+            "--version" | "-V" => {
+                println!("orchestra-daemon {}", env!("CARGO_PKG_VERSION"));
+                return;
+            }
             "--help" | "-h" => {
                 println!(
-                    "orchestra-daemon [--addr 127.0.0.1:19420] [--soundpack path/to/soundpack.toml] [--headless]"
+                    "orchestra-daemon [--addr 127.0.0.1:19420] [--soundpack path/to/soundpack.toml] [--headless] [--version]"
                 );
                 return;
             }
