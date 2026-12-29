@@ -70,7 +70,7 @@ enum AudioSink {
     Headless(Box<DspRenderer>),
     #[cfg(feature = "native-audio")]
     Native {
-        output: orchestra_dsp::output::NativeAudioOutput,
+        output: Box<orchestra_dsp::output::NativeAudioOutput>,
         levels: LayerMixerLevels,
     },
 }
@@ -320,7 +320,13 @@ fn init_audio_sink(soundpack: SoundpackManifest, headless: bool) -> (AudioSink, 
                     "native ({}, {} Hz, {} ch)",
                     output.info.device_name, output.info.sample_rate, output.info.channels
                 );
-                return (AudioSink::Native { output, levels }, desc);
+                return (
+                    AudioSink::Native {
+                        output: Box::new(output),
+                        levels,
+                    },
+                    desc,
+                );
             }
             Err(err) => {
                 eprintln!(

@@ -311,4 +311,45 @@ fn swarm_bed_and_polyphony_cap_stay_clean_at_40_agents() {
     assert_eq!(pcm, pcm_b, "40-agent SwarmBed render must be bit-exact deterministic");
 }
 
+#[test]
+fn overlapping_voice_stealing_remains_click_free() {
+    let pack = load_soundpack("chamber-orchestra");
+    let mut dsp = DspRenderer::new(pack, DEFAULT_SAMPLE_RATE);
+
+    let mut pcm = Vec::new();
+    let mut chunk = vec![0.0f32; 960 * 2]; // 20 ms chunks
+
+    // Repeatedly trigger overlapping 5-note chords + mist bursts every 60 ms to force heavy voice stealing
+    for step in 0..40 {
+        if step % 3 == 0 {
+            dsp.execute(RenderCommand::PlayGesture {
+                voice_slot: orchestra_protocol::VoiceSlotKind::Milestone,
+                freqs_hz: vec![261.63, 329.63, 392.00, 493.88, 587.33],
+                gain_db: 0.0,
+                attack_ms: 35.0,
+                release_sec: 1.8,
+                stagger_ms: 20.0,
+                pan: 0.0,
+                wet_send: 0.45,
+                round_robin_idx: step,
+            });
+        }
+        dsp.execute(RenderCommand::PlayMist {
+            freq_hz: 261.63,
+            pan: -0.2,
+        });
+        dsp.render_interleaved(&mut chunk);
+        pcm.extend_from_slice(&chunk);
+    }
+
+    let (peak, max_accel, non_finite) = analyze_comfort(&pcm);
+    assert_eq!(non_finite, 0);
+    assert!(peak <= 0.90, "overlapping burst exceeded limiter ceiling: {peak}");
+    assert!(
+        max_accel < 0.015,
+        "voice stealing must remain click-free (<0.015), got {max_accel}"
+    );
+}
+
+
 

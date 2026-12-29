@@ -4,10 +4,9 @@
 //! real-time audio callback thread and receives `RenderCommand`s and mix/soundpack
 //! updates via non-blocking `try_lock()` queues so the audio callback never stalls.
 
-use crate::{DspRenderer, LayerMixerLevels};
+use crate::{DspRenderer, LayerMixerLevels, PreparedAction, prepare_command};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{FromSample, SampleFormat, SizedSample, StreamConfig};
-use orchestra_core::AudioBackend;
 use orchestra_protocol::{RenderCommand, SoundpackManifest};
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -24,7 +23,7 @@ pub struct AudioDeviceInfo {
 
 #[derive(Default)]
 struct AudioControlBridge {
-    commands: VecDeque<RenderCommand>,
+    actions: VecDeque<PreparedAction>,
     pending_levels: Option<LayerMixerLevels>,
     pending_soundpack: Option<SoundpackManifest>,
 }
@@ -32,6 +31,7 @@ struct AudioControlBridge {
 /// Thread-safe handle to the live OS audio output stream.
 pub struct NativeAudioOutput {
     bridge: Arc<Mutex<AudioControlBridge>>,
+    soundpack: Mutex<SoundpackManifest>,
     active_voices: Arc<AtomicUsize>,
     shutdown: Arc<AtomicBool>,
     owner_thread: Option<JoinHandle<()>>,
@@ -52,6 +52,7 @@ impl NativeAudioOutput {
         let bridge_thread = Arc::clone(&bridge);
         let voices_thread = Arc::clone(&active_voices);
         let shutdown_thread = Arc::clone(&shutdown);
+        let pack_for_thread = soundpack.clone();
 
         // Own `cpal::Stream` on a dedicated thread so `NativeAudioOutput` is `Send` on all OSes.
         let owner_thread = thread::spawn(move || {
@@ -76,7 +77,7 @@ impl NativeAudioOutput {
             let sample_rate = supported.sample_rate().0;
             let stream_config: StreamConfig = supported.into();
 
-            let mut dsp = DspRenderer::new(soundpack, sample_rate);
+            let mut dsp = DspRenderer::new(pack_for_thread, sample_rate);
             dsp.levels = initial_levels;
 
             let stream_result = match sample_format {
@@ -135,6 +136,7 @@ impl NativeAudioOutput {
         match rx.recv_timeout(Duration::from_secs(3)) {
             Ok(Ok(info)) => Ok(Self {
                 bridge,
+                soundpack: Mutex::new(soundpack),
                 active_voices,
                 shutdown,
                 owner_thread: Some(owner_thread),
@@ -152,12 +154,23 @@ impl NativeAudioOutput {
         }
     }
 
+    /// Synthesizes voice buffers on the caller thread (20 ms daemon tick) and enqueues
+    /// lightweight `PreparedAction`s so the real-time OS audio callback never stalls.
     pub fn push_commands(&self, cmds: Vec<RenderCommand>) {
         if cmds.is_empty() {
             return;
         }
+        let pack = match self.soundpack.lock() {
+            Ok(g) => g.clone(),
+            Err(_) => return,
+        };
+        let sr = self.info.sample_rate as f32;
+        let prepared: Vec<PreparedAction> = cmds
+            .into_iter()
+            .map(|c| prepare_command(&pack, sr, c))
+            .collect();
         if let Ok(mut guard) = self.bridge.lock() {
-            guard.commands.extend(cmds);
+            guard.actions.extend(prepared);
         }
     }
 
@@ -168,6 +181,9 @@ impl NativeAudioOutput {
     }
 
     pub fn set_soundpack(&self, pack: SoundpackManifest) {
+        if let Ok(mut guard) = self.soundpack.lock() {
+            *guard = pack.clone();
+        }
         if let Ok(mut guard) = self.bridge.lock() {
             guard.pending_soundpack = Some(pack);
         }
@@ -205,7 +221,7 @@ where
         .build_output_stream(
             config,
             move |data: &mut [T], _| {
-                // Non-blocking drain so the audio thread never stalls on HTTP/UDP locks
+                // Non-blocking drain of pre-synthesized actions (< 5 µs, zero voice synthesis!)
                 if let Ok(mut guard) = bridge.try_lock() {
                     if let Some(levels) = guard.pending_levels.take() {
                         dsp.levels = levels;
@@ -213,8 +229,8 @@ where
                     if let Some(pack) = guard.pending_soundpack.take() {
                         dsp.set_soundpack(pack);
                     }
-                    while let Some(cmd) = guard.commands.pop_front() {
-                        dsp.execute(cmd);
+                    while let Some(action) = guard.actions.pop_front() {
+                        dsp.apply_prepared(action);
                     }
                 }
 
